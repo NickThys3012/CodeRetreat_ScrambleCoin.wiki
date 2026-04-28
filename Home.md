@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #13, #18 — Board & Tile model · Piece model · Game aggregate · Turn phases · MudBlazor UI · Release pipeline
+> **Last updated:** issues #5, #6, #7, #8, #9, #13, #18 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · MudBlazor UI · Release pipeline
 
 ## Overview
 
@@ -21,6 +21,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Board and Tiles](Board-and-Tiles) | `Board`, `Tile`, `Coin`, and obstacle types (`Rock`, `Lake`, `Fence`) |
 | [Pieces](Pieces) | `Piece`, `Lineup`, `MovementType`, `EntryPointType` |
 | [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow |
+| [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 
 ---
