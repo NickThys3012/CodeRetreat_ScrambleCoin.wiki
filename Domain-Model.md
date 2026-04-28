@@ -1,6 +1,6 @@
 # Domain Model
 
-> **Last updated:** issue #5 — Board & Tile domain model
+> **Last updated:** issue #8 — Turn structure & phase enforcement
 
 ## Overview
 
@@ -9,10 +9,10 @@ The domain layer (`ScrambleCoin.Domain`) contains the core business logic of Scr
 The domain is organised into:
 - **Entities** — objects with identity (`Board`, `Tile`, `Coin`, `Piece`)
 - **Value Objects** — immutable objects compared by value (`Position`, `Lineup`)
-- **Enums** — typed constants (`CoinType`, `MovementType`, `EntryPointType`, `GameStatus`)
+- **Enums** — typed constants (`CoinType`, `MovementType`, `EntryPointType`, `GameStatus`, `TurnPhase`)
 - **Exceptions** — domain rule violations (`DomainException`)
 - **Obstacles** — board obstacles (`Rock`, `Lake`, `Fence`)
-- **Events** — domain events raised by aggregates (`GameStarted`, `GameEnded`)
+- **Events** — domain events raised by aggregates (`GameStarted`, `GameEnded`, `TurnPhaseAdvanced`)
 
 ## Key Concepts
 
