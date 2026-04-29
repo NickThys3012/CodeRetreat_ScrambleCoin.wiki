@@ -1,6 +1,6 @@
 # Game Rules
 
-> **Last updated:** issue #8 — Turn structure & phase enforcement
+> **Last updated:** issues #8, #10 — Turn structure & phase enforcement · Piece placement & replace phase
 
 ## Overview
 
@@ -18,6 +18,8 @@ Each of the 5 turns is divided into three mandatory phases — `CoinSpawn → Pl
 | **Phase guard** | A method that throws `DomainException` when called in the wrong phase (e.g. `EnsureInPlacePhase`) |
 | **Domain event** | An immutable record raised by the aggregate; dispatched by the infrastructure layer after commit |
 | **Lineup** | A player's pre-selected set of 5 pieces, submitted before the game starts |
+| **PlacePhase action** | A player's single act during `PlacePhase`: place a new piece, replace an existing one, or skip |
+| **`_placePhaseDone`** | Internal `HashSet<Guid>` that tracks which players have already acted (or skipped) this phase; reset each time `CoinSpawn → PlacePhase` transitions |
 
 ---
 
@@ -136,6 +138,70 @@ public sealed record GameEnded(
 | `PlayerTwoScore` | `int` | Final score of player two |
 | `WinnerId` | `Guid?` | Identifier of the winning player; `null` when `IsDraw` is `true` |
 | `IsDraw` | `bool` | `true` when both players share the same final score |
+| `OccurredAt` | `DateTimeOffset` | UTC timestamp when the event was raised |
+
+---
+
+### `PiecePlaced`
+
+**Namespace:** `ScrambleCoin.Domain.Events`
+
+Raised by `Game.PlacePiece()` when a player successfully places an off-board piece onto the board during `PlacePhase`.
+
+```csharp
+public sealed record PiecePlaced(
+    Guid GameId,
+    int TurnNumber,
+    Guid PlayerId,
+    Guid PieceId,
+    Position Position,
+    bool CoinCollected,
+    int CoinValue,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+```
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `GameId` | `Guid` | Identifier of the game |
+| `TurnNumber` | `int` | The turn (1–5) in which the placement occurred |
+| `PlayerId` | `Guid` | Player who placed the piece |
+| `PieceId` | `Guid` | Identifier of the piece that was placed |
+| `Position` | `Position` | Board position where the piece was placed |
+| `CoinCollected` | `bool` | `true` if a coin was on the target tile and was collected |
+| `CoinValue` | `int` | Point value of the collected coin; `0` if no coin was collected |
+| `OccurredAt` | `DateTimeOffset` | UTC timestamp when the event was raised |
+
+---
+
+### `PieceReplaced`
+
+**Namespace:** `ScrambleCoin.Domain.Events`
+
+Raised by `Game.ReplacePiece()` when a player removes an on-board piece and places a different lineup piece in its stead during `PlacePhase`.
+
+```csharp
+public sealed record PieceReplaced(
+    Guid GameId,
+    int TurnNumber,
+    Guid PlayerId,
+    Guid RemovedPieceId,
+    Guid PlacedPieceId,
+    Position Position,
+    bool CoinCollected,
+    int CoinValue,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+```
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `GameId` | `Guid` | Identifier of the game |
+| `TurnNumber` | `int` | The turn (1–5) in which the replacement occurred |
+| `PlayerId` | `Guid` | Player who performed the replacement |
+| `RemovedPieceId` | `Guid` | Identifier of the piece that was removed from the board |
+| `PlacedPieceId` | `Guid` | Identifier of the piece that was placed on the board |
+| `Position` | `Position` | Board position where the new piece was placed |
+| `CoinCollected` | `bool` | `true` if a coin was on the target tile and was collected |
+| `CoinValue` | `int` | Point value of the collected coin; `0` if no coin was collected |
 | `OccurredAt` | `DateTimeOffset` | UTC timestamp when the event was raised |
 
 ---
@@ -326,7 +392,52 @@ Removes all collected domain events. The application layer calls this after even
 
 ---
 
-## Turn Flow
+##### `PlacePiece(Guid playerId, Guid pieceId, Position position) → void`
+
+Places an off-board piece onto the board at the given position during `PlacePhase`. If the target tile contains a coin, the coin is collected and added to the player's score. Marks the player as having acted this phase; when both players have acted (or skipped), automatically advances to `MovePhase` via `AdvancePhase()`. Raises `PiecePlaced`.
+
+Throws `DomainException` when:
+- The game is not in `PlacePhase`
+- `playerId` is not a participant of this game
+- The player has already acted during this `PlacePhase`
+- `pieceId` is not in the player's lineup
+- The piece is already on the board (use `ReplacePiece` to swap)
+- `position` is not a valid entry point for the piece's `EntryPointType`
+- `position` is covered by an obstacle (`Rock` or `Lake`)
+- The target tile is already occupied by another piece
+- The player already has `MaxPiecesOnBoard` (3) pieces on the board
+
+---
+
+##### `ReplacePiece(Guid playerId, Guid existingPieceId, Guid newPieceId, Position position) → void`
+
+Removes an on-board piece and places a different lineup piece at the given position during `PlacePhase`. The old piece is lifted off the board before the occupancy check, so the same tile is a valid target (same-tile replacement). If the target tile contains a coin, the coin is collected and added to the player's score. Marks the player as having acted this phase; when both players have acted (or skipped), automatically advances to `MovePhase`. Raises `PieceReplaced`.
+
+Throws `DomainException` when:
+- The game is not in `PlacePhase`
+- `playerId` is not a participant of this game
+- The player has already acted during this `PlacePhase`
+- `existingPieceId == newPieceId` (must be two different pieces)
+- `existingPieceId` is not in the player's lineup
+- `existingPieceId` is **not** currently on the board
+- `newPieceId` is not in the player's lineup
+- `newPieceId` is already on the board
+- `position` is not a valid entry point for `newPiece`'s `EntryPointType`
+- `position` is covered by an obstacle (after the existing piece has been lifted)
+- The target tile is occupied by another piece (after the existing piece has been lifted)
+
+---
+
+##### `SkipPlacement(Guid playerId) → void`
+
+Records that the player has chosen not to place or replace a piece this turn. Marks the player as having acted this phase; when both players have acted (or skipped), automatically advances to `MovePhase`. No domain event is raised beyond the subsequent `TurnPhaseAdvanced`.
+
+Throws `DomainException` when:
+- The game is not in `PlacePhase`
+- `playerId` is not a participant of this game
+- The player has already acted during this `PlacePhase`
+
+---
 
 ```
 WaitingForBots  (TurnNumber = 0, CurrentPhase = null)
@@ -342,10 +453,21 @@ InProgress  (TurnNumber = 1, CurrentPhase = CoinSpawn)
     │  │    EnsureInCoinSpawnPhase()   (called by infra)  │
     │  │    AdvancePhase()  ──► CoinSpawn→PlacePhase      │
     │  │                        raises TurnPhaseAdvanced   │
-    │  │  PlacePhase phase                                │
-    │  │    EnsureInPlacePhase()       (called by infra)  │
+    │  │                        resets _placePhaseDone    │
+    │  │                                                  │
+    │  │  PlacePhase phase  (each player acts once)       │
+    │  │    ┌── PlacePiece(playerId, pieceId, pos)        │
+    │  │    │     ──► raises PiecePlaced                  │
+    │  │    │     ──► marks player as acted               │
+    │  │    ├── ReplacePiece(playerId, old, new, pos)     │
+    │  │    │     ──► raises PieceReplaced                │
+    │  │    │     ──► marks player as acted               │
+    │  │    └── SkipPlacement(playerId)                   │
+    │  │          ──► marks player as acted               │
+    │  │    When both players acted:                      │
     │  │    AdvancePhase()  ──► PlacePhase→MovePhase      │
     │  │                        raises TurnPhaseAdvanced   │
+    │  │                                                  │
     │  │  MovePhase phase                                 │
     │  │    EnsureInMovePhase()        (called by infra)  │
     │  │    AdvancePhase()             (or AdvanceTurn())  │
@@ -396,6 +518,18 @@ Finished  (CurrentPhase = null)
 - `DomainEvents` must be cleared by the application layer (via `ClearDomainEvents()`) after dispatch.
 - A game lasts exactly **5 turns** of exactly **3 phases each**.
 
+### PlacePhase invariants
+
+- Each player may act **exactly once** per `PlacePhase` — placing, replacing, or skipping.
+- `_placePhaseDone` is cleared automatically when `AdvancePhase()` transitions `CoinSpawn → PlacePhase`.
+- `PlacePhase → MovePhase` transition is triggered automatically the moment both players have acted; there is no manual `AdvancePhase()` call required from the application layer.
+- **PlacePiece** requires the piece to be off-board and the player to have fewer than `MaxPiecesOnBoard` pieces on the board.
+- **ReplacePiece** requires the existing piece to be on-board and the new piece to be off-board; they must be different pieces. The existing piece is lifted before the occupancy check, so targeting the same tile as the removed piece is valid.
+- Both placement operations validate that the target tile satisfies the new piece's `EntryPointType` constraint (see [Board and Tiles](Board-and-Tiles) — `Board.IsValidEntryPoint`).
+- Both placement operations reject a target tile that is covered by an obstacle or occupied by another piece (after the old piece is removed in a replace).
+- A coin on the target tile is collected when a piece occupies it — the piece's score is incremented and the tile's coin is cleared.
+- **SkipPlacement** does not move any pieces; it only marks the player as having acted this phase.
+
 ---
 
 ## Examples
@@ -419,33 +553,40 @@ game.EnsureInCoinSpawnPhase(); // no-op — we are in CoinSpawn
 // ... infrastructure spawns coins on the board ...
 game.AdvancePhase();           // CoinSpawn → PlacePhase
                                // raises TurnPhaseAdvanced (PreviousPhase=CoinSpawn, NewPhase=PlacePhase)
+                               // resets _placePhaseDone
 
 // ── PlacePhase ───────────────────────────────────────────────
-game.EnsureInPlacePhase();     // no-op — we are in PlacePhase
-game.AddPieceToBoard(playerOneId);
-// ... infrastructure places the piece on the board ...
-game.AdvancePhase();           // PlacePhase → MovePhase
-                               // raises TurnPhaseAdvanced (PreviousPhase=PlacePhase, NewPhase=MovePhase)
+// Player one places an off-board piece at an edge tile (EntryPointType.Borders)
+game.PlacePiece(playerOneId, mickeyId, new Position(0, 3));
+// raises PiecePlaced; if a coin was at (0,3) it is collected
 
-// ── MovePhase ────────────────────────────────────────────────
-game.EnsureInMovePhase();      // no-op — we are in MovePhase
-game.AddScore(playerOneId, 3); // player collected a gold coin
-// ... infrastructure moves pieces ...
-game.AdvancePhase();           // MovePhase → CoinSpawn (turn 1 → turn 2)
-                               // raises TurnPhaseAdvanced (PreviousPhase=MovePhase, NewPhase=CoinSpawn, TurnNumber=1)
-// game.TurnNumber == 2
+// Player two replaces an on-board piece with a different lineup piece
+game.ReplacePiece(playerTwoId, oldPieceId, newPieceId, new Position(7, 0));
+// raises PieceReplaced; both players have now acted → AdvancePhase() called automatically
+// raises TurnPhaseAdvanced (PreviousPhase=PlacePhase, NewPhase=MovePhase)
+
+// ── PlacePhase — skip example ────────────────────────────────
+// (next turn — player one and two both skip)
+game.SkipPlacement(playerOneId);
+game.SkipPlacement(playerTwoId); // both acted → auto-advances to MovePhase
 
 // ── Wrong-phase guard example ─────────────────────────────────
-// game.CurrentPhase is now CoinSpawn (turn 2)
+// If still in CoinSpawn phase:
 try
 {
-    game.EnsureInMovePhase(); // throws — we are in CoinSpawn, not MovePhase
+    game.PlacePiece(playerOneId, mickeyId, new Position(0, 3)); // throws
 }
 catch (DomainException ex)
 {
-    Console.WriteLine(ex.Message);
-    // "This action is only allowed during the MovePhase phase. Current phase: CoinSpawn."
+    // "This action is only allowed during the PlacePhase phase. Current phase: CoinSpawn."
 }
+
+// ── MovePhase ────────────────────────────────────────────────
+game.EnsureInMovePhase();      // no-op — we are in MovePhase
+game.AddScore(playerOneId, 3); // player collected a gold coin during movement
+game.AdvancePhase();           // MovePhase → CoinSpawn (turn 1 → turn 2)
+                               // raises TurnPhaseAdvanced (PreviousPhase=MovePhase, NewPhase=CoinSpawn, TurnNumber=1)
+// game.TurnNumber == 2
 
 // ── End of turn 5 ─────────────────────────────────────────────
 // (Assume we've played through turns 2–4 and are now in turn 5 MovePhase)

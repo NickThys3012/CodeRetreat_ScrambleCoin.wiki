@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #13, #18 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · MudBlazor UI · Release pipeline
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #13, #18 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · MudBlazor UI · Release pipeline
 
 ## Overview
 

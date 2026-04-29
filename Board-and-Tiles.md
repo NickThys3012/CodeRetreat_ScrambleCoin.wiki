@@ -1,6 +1,6 @@
 # Board and Tiles
 
-> **Last updated:** issue #5 — Board & Tile domain model
+> **Last updated:** issues #5, #10 — Board & Tile domain model · Piece placement entry-point helpers
 
 ## Overview
 
@@ -14,6 +14,9 @@ The board subsystem models the physical 8×8 grid on which ScrambleCoin is playe
 | **Occupant** | The object currently on a tile — either a `Coin`, a `Piece`, or `null` |
 | **Obstacle** | An impassable element placed on the board before the game starts |
 | **Passable** | A move from tile A to tile B is passable when no obstacle blocks it |
+| **Edge tile** | A tile on the outer border of the board (row 0, row 7, col 0, or col 7) — 28 tiles total |
+| **Corner tile** | One of the 4 tiles where two edges meet: `(0,0)`, `(0,7)`, `(7,0)`, `(7,7)` |
+| **Entry point** | A tile that is valid for piece placement, governed by the piece's `EntryPointType` |
 
 ---
 
@@ -37,6 +40,11 @@ The 8×8 game board. Manages the tile grid, obstacles, and passability queries.
 | `GetAllCoins()` | `IReadOnlyList<Tile>` | Returns all tiles whose occupant is a `Coin` |
 | `GetAllOccupiedTiles()` | `IReadOnlyList<Tile>` | Returns all tiles with any occupant (coin or piece) |
 | `GetAllObstacles()` | `BoardObstacles` | Returns a snapshot of all rocks, lakes, and fences |
+| `IsEdgeTile(Position position)` | `bool` | Returns `true` if `position` is on any board edge (row = 0 or 7, or col = 0 or 7) |
+| `IsCornerTile(Position position)` | `bool` | Returns `true` if `position` is one of the 4 corner tiles |
+| `IsValidEntryPoint(Position position, EntryPointType entryPointType)` | `bool` | Returns `true` if `position` satisfies the entry-point constraint for the given `EntryPointType`. Throws `DomainException` for unknown enum values |
+| `IsObstacleCovering(Position position)` | `bool` | Returns `true` if a `Rock` or `Lake` covers `position`. Fences are on tile edges and are not included |
+| `GetFreeTiles()` | `IReadOnlyList<Tile>` | Returns all tiles that are empty and not covered by a `Rock` or `Lake` |
 
 #### `BoardObstacles` record
 
@@ -134,6 +142,18 @@ An obstacle placed on the **edge between two orthogonally adjacent tiles**. Bloc
 
 ## Invariants & Rules
 
+### Entry-point validation (`Board.IsValidEntryPoint`)
+
+When a piece is placed on the board during `PlacePhase`, the target tile must satisfy the piece's `EntryPointType` constraint:
+
+| `EntryPointType` | Required tile | Helper used |
+|-----------------|---------------|-------------|
+| `Borders` | Any edge tile (row = 0 or 7, col = 0 or 7) | `IsEdgeTile` |
+| `Corners` | One of the 4 corner tiles | `IsCornerTile` |
+| `Anywhere` | Any free tile (no additional positional restriction) | — |
+
+`IsValidEntryPoint` throws `DomainException` for unknown `EntryPointType` values. Note: the method only validates the **position** rule; obstacle and occupancy checks are the caller's responsibility (enforced by `Game.PlacePiece` / `Game.ReplacePiece`).
+
 ### Passability (`Board.IsPassable`)
 
 A move from `from` to `to` is **blocked** when any of the following are true:
@@ -173,6 +193,21 @@ board.AddFence(new Fence(new Position(1, 1), new Position(1, 2)));
 board.IsPassable(new Position(1, 1), new Position(1, 2)); // false — fence blocks it
 board.IsPassable(new Position(1, 0), new Position(0, 0)); // false — rock at (0,0)
 board.IsPassable(new Position(4, 4), new Position(4, 5)); // true — no obstacles
+
+// Entry-point queries (used during PlacePhase)
+board.IsEdgeTile(new Position(0, 3));   // true  — top edge
+board.IsEdgeTile(new Position(4, 4));   // false — inner tile
+board.IsCornerTile(new Position(0, 0)); // true  — top-left corner
+board.IsCornerTile(new Position(0, 3)); // false — edge but not corner
+
+board.IsValidEntryPoint(new Position(0, 5), EntryPointType.Borders);  // true
+board.IsValidEntryPoint(new Position(4, 4), EntryPointType.Borders);  // false
+board.IsValidEntryPoint(new Position(7, 7), EntryPointType.Corners);  // true
+board.IsValidEntryPoint(new Position(7, 3), EntryPointType.Corners);  // false
+board.IsValidEntryPoint(new Position(4, 4), EntryPointType.Anywhere); // true
+
+// Find free tiles for placement
+var freeTiles = board.GetFreeTiles(); // excludes tiles with occupants or obstacle coverage
 ```
 
 ## Related Pages
