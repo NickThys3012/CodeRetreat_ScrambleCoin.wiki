@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #13, #18 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · MudBlazor UI · Release pipeline
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline
 
 ## Overview
 
@@ -18,9 +18,9 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 |------|-------------|
 | [Architecture](Architecture) | Solution structure, tech stack, Clean Architecture layers |
 | [Domain Model](Domain-Model) | Core value objects and exceptions (`Position`, `CoinType`, `DomainException`) |
-| [Board and Tiles](Board-and-Tiles) | `Board`, `Tile`, `Coin`, and obstacle types (`Rock`, `Lake`, `Fence`) |
+| [Board and Tiles](Board-and-Tiles) | `Board`, `Tile`, `Coin`, obstacle types (`Rock`, `Lake`, `Fence`), movement validity |
 | [Pieces](Pieces) | `Piece`, `Lineup`, `MovementType`, `EntryPointType` |
-| [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow |
+| [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow, `MoveAllPieces`, `MoveAllPiecesCommand` |
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 

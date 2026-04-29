@@ -1,6 +1,6 @@
 # Board and Tiles
 
-> **Last updated:** issues #5, #10 — Board & Tile domain model · Piece placement entry-point helpers
+> **Last updated:** issues #5, #10, #11 — Board & Tile domain model · Piece placement entry-point helpers · Movement validity helper
 
 ## Overview
 
@@ -45,6 +45,7 @@ The 8×8 game board. Manages the tile grid, obstacles, and passability queries.
 | `IsValidEntryPoint(Position position, EntryPointType entryPointType)` | `bool` | Returns `true` if `position` satisfies the entry-point constraint for the given `EntryPointType`. Throws `DomainException` for unknown enum values |
 | `IsObstacleCovering(Position position)` | `bool` | Returns `true` if a `Rock` or `Lake` covers `position`. Fences are on tile edges and are not included |
 | `GetFreeTiles()` | `IReadOnlyList<Tile>` | Returns all tiles that are empty and not covered by a `Rock` or `Lake` |
+| `HasAnyValidMove(Position currentPos, MovementType movementType)` | `bool` | Returns `true` if the piece at `currentPos` has at least one reachable adjacent tile given `movementType`. A tile is reachable if it is within bounds, passable (`IsPassable`), and not occupied by another piece. Used by `Game.MoveAllPieces` to allow empty segments for fully-blocked pieces. |
 
 #### `BoardObstacles` record
 
@@ -174,6 +175,24 @@ A move from `from` to `to` is **blocked** when any of the following are true:
 - A `Fence` must connect two orthogonally adjacent tiles; diagonal fence edges are not valid.
 - `Tile.SetOccupant` only accepts `Coin`, `Piece`, or `null`; any other type throws `ArgumentException`.
 
+### Movement validity (`Board.HasAnyValidMove`)
+
+`HasAnyValidMove(Position currentPos, MovementType movementType)` returns `true` when at least one adjacent tile is reachable from `currentPos` for the given movement type. A candidate tile is considered reachable when all three conditions hold:
+
+1. It is within board bounds.
+2. `IsPassable(currentPos, candidate)` returns `true` (no blocking Rock, Lake, or Fence).
+3. The tile is not occupied by another piece.
+
+Deltas checked per `MovementType`:
+
+| `MovementType` | Directions checked |
+|---------------|-------------------|
+| `Orthogonal` | Up, Down, Left, Right (4 directions) |
+| `Diagonal` | Four diagonal directions (4 directions) |
+| `AnyDirection` | All 8 adjacent directions |
+
+`HasAnyValidMove` is used exclusively by `Game.MoveAllPieces` to determine whether an empty segment is permitted for a piece. It does **not** throw; it silently skips out-of-bounds or `IsPassable`-throwing candidates.
+
 ## Examples
 
 ```csharp
@@ -208,6 +227,10 @@ board.IsValidEntryPoint(new Position(4, 4), EntryPointType.Anywhere); // true
 
 // Find free tiles for placement
 var freeTiles = board.GetFreeTiles(); // excludes tiles with occupants or obstacle coverage
+
+// Check whether a piece at (4,4) with Orthogonal movement has any valid move
+board.HasAnyValidMove(new Position(4, 4), MovementType.Orthogonal); // true if any orthogonal neighbour is free & passable
+board.HasAnyValidMove(new Position(4, 4), MovementType.Diagonal);   // true if any diagonal neighbour is free & passable
 ```
 
 ## Related Pages

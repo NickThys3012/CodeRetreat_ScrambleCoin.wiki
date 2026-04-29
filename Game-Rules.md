@@ -1,6 +1,6 @@
 # Game Rules
 
-> **Last updated:** issues #8, #10 — Turn structure & phase enforcement · Piece placement & replace phase
+> **Last updated:** issues #8, #10, #11 — Turn structure & phase enforcement · Piece placement & replace phase · Basic movement & coin collection
 
 ## Overview
 
@@ -20,6 +20,9 @@ Each of the 5 turns is divided into three mandatory phases — `CoinSpawn → Pl
 | **Lineup** | A player's pre-selected set of 5 pieces, submitted before the game starts |
 | **PlacePhase action** | A player's single act during `PlacePhase`: place a new piece, replace an existing one, or skip |
 | **`_placePhaseDone`** | Internal `HashSet<Guid>` that tracks which players have already acted (or skipped) this phase; reset each time `CoinSpawn → PlacePhase` transitions |
+| **`_movePhaseDone`** | Internal `HashSet<Guid>` that tracks which players have submitted their moves this phase; reset at the start of each `MovePhase`. When both players are present, the turn auto-advances. |
+| **Segment** | One move action for a piece: an ordered list of positions (steps) it travels. A piece with `MovesPerTurn = 2` must submit exactly 2 segments. |
+| **Path** | The complete list of all positions visited across all segments for a single piece's turn, recorded in `PieceMoved`. |
 
 ---
 
@@ -202,6 +205,68 @@ public sealed record PieceReplaced(
 | `Position` | `Position` | Board position where the new piece was placed |
 | `CoinCollected` | `bool` | `true` if a coin was on the target tile and was collected |
 | `CoinValue` | `int` | Point value of the collected coin; `0` if no coin was collected |
+| `OccurredAt` | `DateTimeOffset` | UTC timestamp when the event was raised |
+
+---
+
+### `PieceMoved`
+
+**Namespace:** `ScrambleCoin.Domain.Events`
+
+Raised by `Game.MoveAllPieces()` once for each piece after it has completed all its move segments during `MovePhase`.
+
+```csharp
+public sealed record PieceMoved(
+    Guid GameId,
+    int TurnNumber,
+    Guid PlayerId,
+    Guid PieceId,
+    Position From,
+    Position To,
+    IReadOnlyList<Position> Path,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+```
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `GameId` | `Guid` | Identifier of the game |
+| `TurnNumber` | `int` | The turn (1–5) in which the piece moved |
+| `PlayerId` | `Guid` | Player who owns the piece |
+| `PieceId` | `Guid` | Identifier of the piece that moved |
+| `From` | `Position` | The tile the piece started on at the beginning of `MovePhase` |
+| `To` | `Position` | The final tile the piece occupies after all segments are resolved |
+| `Path` | `IReadOnlyList<Position>` | Every tile visited (across all segments), in order; does **not** include the starting tile. Empty when a blocked piece submits one empty segment. |
+| `OccurredAt` | `DateTimeOffset` | UTC timestamp when the event was raised |
+
+---
+
+### `CoinCollected`
+
+**Namespace:** `ScrambleCoin.Domain.Events`
+
+Raised by `Game.MoveAllPieces()` each time a piece steps onto a tile that contains a coin. One event is raised per coin collected, before the corresponding `PieceMoved` event.
+
+```csharp
+public sealed record CoinCollected(
+    Guid GameId,
+    int TurnNumber,
+    Guid PlayerId,
+    Guid PieceId,
+    Position Position,
+    CoinType CoinType,
+    int Value,
+    DateTimeOffset OccurredAt) : IDomainEvent;
+```
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `GameId` | `Guid` | Identifier of the game |
+| `TurnNumber` | `int` | The turn (1–5) in which the coin was collected |
+| `PlayerId` | `Guid` | Player who collected the coin |
+| `PieceId` | `Guid` | Identifier of the piece that collected the coin |
+| `Position` | `Position` | Board position where the coin was collected |
+| `CoinType` | `CoinType` | `Silver` (1 pt) or `Gold` (3 pts) |
+| `Value` | `int` | Point value of the collected coin (`1` or `3`) |
 | `OccurredAt` | `DateTimeOffset` | UTC timestamp when the event was raised |
 
 ---
@@ -439,6 +504,41 @@ Throws `DomainException` when:
 
 ---
 
+##### `MoveAllPieces(Guid playerId, IEnumerable<(Guid PieceId, IReadOnlyList<IReadOnlyList<Position>> Segments)> moves) → void`
+
+Processes all move actions for every one of a player's on-board pieces during `MovePhase`. Each piece travels along its submitted segments in order; coins are collected along the way. When both players have submitted their moves, the game automatically advances to the next turn's `CoinSpawn` phase (or ends the game when it was turn 5).
+
+**Path model:**  
+A piece's movement is described as a list of *segments*. Each segment is itself an ordered list of positions (steps) the piece travels during one move action. The number of segments must equal `piece.MovesPerTurn`.
+
+**Validation order per piece:**
+1. The `moves` list must contain exactly one entry per on-board piece (set equality; no duplicates, no missing IDs).
+2. Segment count must equal `piece.MovesPerTurn`. The only exception: if the piece is fully blocked and `MovesPerTurn == 1`, passing exactly one empty segment (`segments[0].Count == 0`) is allowed.
+3. Each segment's length must be `> 0` unless the piece has no valid move at the current position; maximum is `piece.MaxDistance`.
+4. Every consecutive step in a segment must be adjacent in the correct direction for `piece.MovementType`:
+   - `Orthogonal` — horizontal or vertical only
+   - `Diagonal` — diagonal only
+   - `AnyDirection` — any of the 8 adjacent directions
+5. Each step must be passable: not blocked by a Rock, Lake, or Fence (see `Board.IsPassable`).
+6. The destination tile of each step must not be occupied by another piece.
+
+**Coin collection:** when a step lands on a tile that contains a coin, the coin is removed from the board, the player's score is increased by `coin.Value`, and a `CoinCollected` event is raised immediately.
+
+**Events raised (per piece, in order):**
+1. Zero or more `CoinCollected` events — one for each coin collected along the path.
+2. One `PieceMoved` event — after the piece has resolved all segments.
+
+**Auto-advance:** after both players have called `MoveAllPieces`, `AdvanceTurn()` is called automatically. If the current turn was turn 5, this triggers `End()`. There is no manual `AdvancePhase()` call required from the application layer.
+
+Throws `DomainException` when:
+- The game is not in `MovePhase`
+- `playerId` is not a participant of this game
+- The player has already submitted moves this `MovePhase`
+- The `moves` list does not match the set of on-board pieces exactly
+- Any segment count, step direction, passability, or occupancy rule is violated
+
+---
+
 ```
 WaitingForBots  (TurnNumber = 0, CurrentPhase = null)
     │  SetLineup(playerOne, lineupA)
@@ -468,9 +568,13 @@ InProgress  (TurnNumber = 1, CurrentPhase = CoinSpawn)
     │  │    AdvancePhase()  ──► PlacePhase→MovePhase      │
     │  │                        raises TurnPhaseAdvanced   │
     │  │                                                  │
-    │  │  MovePhase phase                                 │
-    │  │    EnsureInMovePhase()        (called by infra)  │
-    │  │    AdvancePhase()             (or AdvanceTurn())  │
+    │  │  MovePhase phase  (each player acts once)        │
+    │  │    MoveAllPieces(playerId, moves)                │
+    │  │      ──► raises CoinCollected (0..n per piece)   │
+    │  │      ──► raises PieceMoved (1 per piece)         │
+    │  │      ──► marks player as acted                   │
+    │  │    When both players submitted:                  │
+    │  │    AdvanceTurn()  (auto; no manual call needed)  │
     │  │      ├─ if TurnNumber < 5 ──► TurnNumber++       │
     │  │      │                        CurrentPhase=CoinSpawn
     │  │      │                        raises TurnPhaseAdvanced
@@ -530,9 +634,90 @@ Finished  (CurrentPhase = null)
 - A coin on the target tile is collected when a piece occupies it — the piece's score is incremented and the tile's coin is cleared.
 - **SkipPlacement** does not move any pieces; it only marks the player as having acted this phase.
 
+### MovePhase invariants
+
+- Each player may call `MoveAllPieces` **exactly once** per `MovePhase`.
+- `_movePhaseDone` is cleared automatically when `AdvancePhase()` transitions `PlacePhase → MovePhase`.
+- `MovePhase → CoinSpawn` (or game end) is triggered automatically the moment both players have submitted; there is no manual `AdvanceTurn()` or `AdvancePhase()` call required from the application layer.
+- The `moves` list must contain **exactly one entry per on-board piece** (set equality by `PieceId`; no duplicates, no missing pieces).
+- Segment count per piece must equal `piece.MovesPerTurn`. The single exception: a fully-blocked piece with `MovesPerTurn == 1` may submit exactly one empty segment.
+- An empty segment is only valid when `Board.HasAnyValidMove` returns `false` for the piece's current position and movement type.
+- Each segment's step count must be in `[1, piece.MaxDistance]` (or 0 only per the blocked-piece exception above).
+- Step adjacency is enforced per `MovementType`: `Orthogonal` → cardinal only, `Diagonal` → diagonal only, `AnyDirection` → any of 8 directions.
+- Every step must be passable via `Board.IsPassable` (no Rock, Lake, or Fence blocking).
+- The destination of each step must not be occupied by another piece.
+- A coin at a step destination is collected immediately: the tile is cleared, the player's score is incremented, and a `CoinCollected` event is raised.
+- One `PieceMoved` event is raised per piece after all its segments are resolved. `Path` lists every position visited across all segments (excluding the starting tile).
+
 ---
 
-## Examples
+## Application Layer
+
+### `MoveAllPiecesCommand`
+
+**Namespace:** `ScrambleCoin.Application.Games.MoveAllPieces`
+
+The CQRS command that submits a player's moves for a game. Sent by the bot API handler and dispatched via MediatR.
+
+```csharp
+public sealed record PieceMovement(
+    Guid PieceId,
+    IReadOnlyList<IReadOnlyList<Position>> Segments);
+
+public sealed record MoveAllPiecesCommand(
+    Guid GameId,
+    Guid PlayerId,
+    IReadOnlyList<PieceMovement> Moves) : IRequest;
+```
+
+#### `PieceMovement`
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `PieceId` | `Guid` | Identifier of the piece to move |
+| `Segments` | `IReadOnlyList<IReadOnlyList<Position>>` | One segment per `MovesPerTurn`; each segment is the ordered list of positions visited during that move action |
+
+#### `MoveAllPiecesCommand`
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `GameId` | `Guid` | Identifier of the game |
+| `PlayerId` | `Guid` | Player submitting the moves |
+| `Moves` | `IReadOnlyList<PieceMovement>` | One `PieceMovement` per on-board piece |
+
+#### `MoveAllPiecesCommandHandler`
+
+**Namespace:** `ScrambleCoin.Application.Games.MoveAllPieces`
+
+Loads the game from `IGameRepository`, maps `PieceMovement` to the domain tuple form, calls `game.MoveAllPieces(playerId, domainMoves)`, saves the updated game, then logs a structured message with `{GameId}`, `{PlayerId}`, `{Turn}`, and `{PieceCount}`.
+
+```csharp
+// Typical dispatch from a bot API controller or hub
+var command = new MoveAllPiecesCommand(
+    GameId: gameId,
+    PlayerId: playerId,
+    Moves: new[]
+    {
+        new PieceMovement(
+            PieceId: mickeyId,
+            Segments: new[]
+            {
+                // Segment 1: move right 2 tiles
+                new[] { new Position(0, 4), new Position(0, 5) }
+            }),
+        new PieceMovement(
+            PieceId: minnieId,
+            Segments: new[]
+            {
+                // Segment 1: move diagonally one step
+                new[] { new Position(3, 3) }
+            })
+    });
+
+await mediator.Send(command, cancellationToken);
+```
+
+
 
 ```csharp
 // Create a game (auto-generates Id)
@@ -582,15 +767,40 @@ catch (DomainException ex)
 }
 
 // ── MovePhase ────────────────────────────────────────────────
-game.EnsureInMovePhase();      // no-op — we are in MovePhase
-game.AddScore(playerOneId, 3); // player collected a gold coin during movement
-game.AdvancePhase();           // MovePhase → CoinSpawn (turn 1 → turn 2)
-                               // raises TurnPhaseAdvanced (PreviousPhase=MovePhase, NewPhase=CoinSpawn, TurnNumber=1)
+// Player one moves Mickey (Orthogonal, MaxDistance=3, MovesPerTurn=1) right 2 tiles
+game.MoveAllPieces(playerOneId, new[]
+{
+    (
+        PieceId: mickeyId,
+        Segments: (IReadOnlyList<IReadOnlyList<Position>>)new[]
+        {
+            new[] { new Position(0, 4), new Position(0, 5) }  // 2 orthogonal steps
+        }
+    )
+});
+// raises CoinCollected if a coin was at (0,4) or (0,5)
+// raises PieceMoved (From=(0,3), To=(0,5), Path=[(0,4),(0,5)])
+
+// Player two submits — both players done → AdvanceTurn() called automatically
+// raises TurnPhaseAdvanced (PreviousPhase=MovePhase, NewPhase=CoinSpawn, TurnNumber=1)
 // game.TurnNumber == 2
 
+// ── MovePhase — blocked piece example ────────────────────────
+// If Mickey is completely blocked (HasAnyValidMove returns false):
+game.MoveAllPieces(playerOneId, new[]
+{
+    (
+        PieceId: mickeyId,
+        Segments: (IReadOnlyList<IReadOnlyList<Position>>)new[]
+        {
+            Array.Empty<Position>()  // empty segment allowed when blocked
+        }
+    )
+});
+// raises PieceMoved (From=To=currentPos, Path=[])
+
 // ── End of turn 5 ─────────────────────────────────────────────
-// (Assume we've played through turns 2–4 and are now in turn 5 MovePhase)
-game.AdvancePhase();
+// Both players submit moves on turn 5 → AdvanceTurn() auto-called
 // Raises TurnPhaseAdvanced (PreviousPhase=MovePhase, NewPhase=null, TurnNumber=5)
 // Then calls End(), which raises GameEnded
 // game.Status       == GameStatus.Finished
@@ -609,3 +819,4 @@ game.ClearDomainEvents();
 - [Domain Model](Domain-Model)
 - [Board and Tiles](Board-and-Tiles)
 - [Pieces](Pieces)
+- [Coin Spawning](Coin-Spawning)
