@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated:** issue #13 — MudBlazor UI library
+> **Last updated:** issue #35 — EF Core game persistence — map Game aggregate to SQL
 
 ## Overview
 
@@ -33,8 +33,9 @@ ScrambleCoin.sln
 │   ├── ScrambleCoin.Application/     # Application layer
 │   │   └── Placeholder.cs            # (use-cases added per issue)
 │   ├── ScrambleCoin.Infrastructure/  # Infrastructure layer
-│   │   ├── Migrations/               # EF Core migrations
-│   │   └── Persistence/              # ScrambleCoinDbContext
+│   │   ├── Migrations/               # EF Core migrations (AddGameTable, …)
+│   │   └── Persistence/              # ScrambleCoinDbContext, GameRepository
+│   │       └── Records/              # GameRecord POCO + JSON DTOs
 │   └── ScrambleCoin.Web/             # Presentation layer
 │       ├── Pages/                    # Razor pages (Index, Changelog, …)
 │       ├── Shared/                   # Layouts (MainLayout)
@@ -96,4 +97,5 @@ builder.Services.AddMediatR(cfg =>
 
 - [Domain Model](Domain-Model)
 - [Board and Tiles](Board-and-Tiles)
+- [Game Persistence](Game-Persistence)
 - [Release and Deploy](Release-and-Deploy)
