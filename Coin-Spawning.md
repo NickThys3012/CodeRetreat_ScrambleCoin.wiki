@@ -1,17 +1,24 @@
 # Coin Spawning
 
-> **Last updated:** issue #9 — Coin Spawning
+> **Last updated:** issues #9, #36 — Coin Spawning · CoinSpawnService automation
 
 ## Overview
 
 At the start of each turn, the game enters the `CoinSpawn` phase and places coins on the board according to a fixed turn schedule. Silver coins (worth 1 pt) appear in turns 1–3; gold coins (worth 3 pts) appear in turns 4–5. The number of coins per turn is either fixed or drawn from a bounded random range, as described in the schedule below.
 
-Coin spawning is a two-layer operation:
+Coin spawning is fully **automatic** — bots have no endpoint to trigger it. The platform orchestrates the entire workflow internally:
+
+1. When `MovePieceCommandHandler` finishes processing both players' moves, the domain advances to the `CoinSpawn` phase of the next turn.
+2. The handler detects this transition and immediately calls `CoinSpawnService.ExecuteForGameAsync`.
+3. `CoinSpawnService` selects coins via `CoinSpawnSchedule`, shuffles free tiles, calls `game.SpawnCoins()`, advances the phase (`CoinSpawn → PlacePhase`), and saves — all in one atomic step.
+
+Coin spawning is a three-layer operation:
 
 - **Domain layer** (`Game.SpawnCoins`) validates and applies coin placement, raising a `CoinsSpawned` event.
-- **Application layer** (`SpawnCoinsCommandHandler`) decides *which* coins to spawn and *where*, then delegates to the domain.
+- **Application layer** (`CoinSpawnService`) orchestrates which coins to spawn, where to place them, and phase advancement.
+- **Trigger** (`MovePieceCommandHandler`) detects the `CoinSpawn` phase after a move and fires the service automatically.
 
-Coins can only land on tiles that are empty, not covered by a Rock, and not covered by a Lake. The handler silently reduces the spawn count if fewer free tiles are available than scheduled.
+Coins can only land on tiles that are empty, not covered by a Rock, and not covered by a Lake. The service silently reduces the spawn count if fewer free tiles are available than scheduled.
 
 ---
 
@@ -19,9 +26,9 @@ Coins can only land on tiles that are empty, not covered by a Rock, and not cove
 
 | Turn | Coin type | Count |
 |------|-----------|-------|
-| 1 | Silver | 9–13 (7–9 initial + 2–4 additional, each range drawn independently) |
-| 2 | Silver | 2–4 (random) |
-| 3 | Silver | 2–4 (random) |
+| 1 | Silver | 7–9 (random, drawn via `Random.Next(7, 10)`) |
+| 2 | Silver | 2–4 (random, drawn via `Random.Next(2, 5)`) |
+| 3 | Silver | 2–4 (random, drawn via `Random.Next(2, 5)`) |
 | 4 | Gold | 4 (fixed; conceptually 2 per player) |
 | 5 | Gold | 3 (fixed; conceptually 2 for PlayerOne, 1 for PlayerTwo) |
 
@@ -157,6 +164,65 @@ public interface IGameRepository
 
 ---
 
+### `CoinSpawnService`
+
+**Namespace:** `ScrambleCoin.Application.Services`
+
+The central Application-layer service that owns the full coin-spawn workflow. It is **not** exposed as a bot-accessible endpoint; it is called internally when the game enters `CoinSpawn` phase.
+
+**Constructor parameters:**
+
+| Parameter | Type | Notes |
+|-----------|------|-------|
+| `gameRepository` | `IGameRepository` | Injected via DI |
+| `random` | `Random` | Use `Random.Shared` in production (registered as a singleton); inject a seeded instance in tests for deterministic behaviour |
+| `logger` | `ILogger<CoinSpawnService>` | Structured logger |
+
+**Methods:**
+
+| Member | Returns | Description |
+|--------|---------|-------------|
+| `ExecuteAsync(Guid gameId, CancellationToken ct)` | `Task` | Loads the game by ID, then calls `ExecuteForGameAsync`. Use when the caller does not already hold the game instance. |
+| `ExecuteForGameAsync(Game game, CancellationToken ct)` | `Task` | Spawns coins on an already-loaded game, advances the phase, and saves. Prefer this overload when the game is already in memory to avoid a redundant repository round-trip. |
+
+**`ExecuteForGameAsync` workflow:**
+
+1. Retrieve free tiles via `game.Board.GetFreeTiles()`.
+2. Determine the coin list for the current turn via `CoinSpawnSchedule.For(game.CurrentTurnNumber, _random)`.
+3. Shuffle the free-tile list using **Fisher-Yates** (in-place, using the injected `Random`).
+4. Cap the spawn count at `Math.Min(coinsToPlace.Count, shuffled.Count)`. If the board has fewer free tiles than scheduled coins, a `Warning` is logged and only available tiles are used — no exception is thrown.
+5. Call `game.SpawnCoins` with the paired `(Position, CoinType)` list.
+6. Call `game.AdvancePhase()` to transition `CoinSpawn → PlacePhase`.
+7. Save the game via `IGameRepository.SaveAsync`.
+8. Log at `Information` level: game ID, turn number, and coin count placed.
+
+---
+
+### Auto-trigger: `MovePieceCommandHandler`
+
+**Namespace:** `ScrambleCoin.Application.Games.MovePiece`
+
+After processing `MovePieceCommand`, the handler checks whether the domain has transitioned to the `CoinSpawn` phase (which happens when both players have moved and the turn advances). If so, it calls `CoinSpawnService.ExecuteForGameAsync` immediately — on the same already-loaded game — instead of saving the game itself. The service is then responsible for both saving and advancing the phase.
+
+```csharp
+// Inside MovePieceCommandHandler.Handle(…):
+game.MovePiece(request.PlayerId, request.PieceId, request.Segments);
+
+if (game.CurrentPhase == TurnPhase.CoinSpawn && game.Status == GameStatus.InProgress)
+{
+    // CoinSpawnService saves the game after spawning + AdvancePhase.
+    await _coinSpawnService.ExecuteForGameAsync(game, cancellationToken);
+}
+else
+{
+    await _gameRepository.SaveAsync(game, cancellationToken);
+}
+```
+
+This ensures the board is always in `PlacePhase` with fresh coins by the time the handler returns, so bots polling for state never see a transient `CoinSpawn` phase.
+
+---
+
 ### `SpawnCoinsCommand`
 
 **Namespace:** `ScrambleCoin.Application.Games.SpawnCoins`
@@ -171,7 +237,9 @@ public sealed record SpawnCoinsCommand(Guid GameId) : IRequest;
 |-----------|------|-------------|
 | `GameId` | `Guid` | The unique identifier of the game to spawn coins for. |
 
-**Usage:**
+> **Internal use only.** This command is not mapped to any bot-accessible REST endpoint.
+
+**Usage (internal):**
 
 ```csharp
 await mediator.Send(new SpawnCoinsCommand(gameId));
@@ -183,24 +251,18 @@ await mediator.Send(new SpawnCoinsCommand(gameId));
 
 **Namespace:** `ScrambleCoin.Application.Games.SpawnCoins`
 
-Handles `SpawnCoinsCommand` using the following algorithm:
+A thin MediatR handler that delegates entirely to `CoinSpawnService.ExecuteAsync`. All coin-spawn logic, phase advancement, and persistence are owned by the service.
 
-1. Load the game via `IGameRepository.GetByIdAsync`.
-2. Retrieve free tiles via `Board.GetFreeTiles()`.
-3. Determine the coin list for the current turn via `CoinSpawnSchedule.For(game.CurrentTurnNumber, _random)`.
-4. Shuffle the free-tile list using **Fisher-Yates** (in-place, using the injected `Random`).
-5. Cap the spawn count at `Min(coinsToPlace.Count, shuffled.Count)`. If the board has fewer free tiles than scheduled coins, a `Warning` is logged and only available tiles are used.
-6. Call `Game.SpawnCoins` with the paired `(Position, CoinType)` list.
-7. Save the game via `IGameRepository.SaveAsync`.
-8. Log at `Information` level: coin count, game ID, and turn number.
+```csharp
+public Task Handle(SpawnCoinsCommand request, CancellationToken cancellationToken) =>
+    _coinSpawnService.ExecuteAsync(request.GameId, cancellationToken);
+```
 
 **Constructor parameters:**
 
 | Parameter | Type | Notes |
 |-----------|------|-------|
-| `gameRepository` | `IGameRepository` | Injected via DI |
-| `random` | `Random` | Use `Random.Shared` in production; inject a seeded instance in tests |
-| `logger` | `ILogger<SpawnCoinsCommandHandler>` | Structured logger |
+| `coinSpawnService` | `CoinSpawnService` | Injected via DI |
 
 ---
 
@@ -219,10 +281,33 @@ Handles `SpawnCoinsCommand` using the following algorithm:
 
 ## Examples
 
-**Sending the command from an application service:**
+**Injecting and calling `CoinSpawnService` directly (by game ID):**
 
 ```csharp
-await mediator.Send(new SpawnCoinsCommand(game.Id));
+// Loads the game, spawns coins, advances phase, saves — all in one call.
+await coinSpawnService.ExecuteAsync(gameId, cancellationToken);
+```
+
+**Using the overload with an already-loaded game (no extra round-trip):**
+
+```csharp
+var game = await gameRepository.GetByIdAsync(gameId);
+// ... other domain operations ...
+await coinSpawnService.ExecuteForGameAsync(game, cancellationToken);
+```
+
+**Sending the command via MediatR (internal use):**
+
+```csharp
+await mediator.Send(new SpawnCoinsCommand(gameId));
+```
+
+**Previewing the spawn schedule for a given turn:**
+
+```csharp
+var schedule = CoinSpawnSchedule.For(1, Random.Shared);
+// Returns 7, 8, or 9 CoinType.Silver entries
+Console.WriteLine($"Turn 1 will spawn {schedule.Count} silver coin(s)");
 ```
 
 **Checking free tile count before spawning (optional diagnostic):**
@@ -230,14 +315,6 @@ await mediator.Send(new SpawnCoinsCommand(game.Id));
 ```csharp
 var freeTiles = game.Board.GetFreeTiles();
 Console.WriteLine($"{freeTiles.Count} tiles available for coin spawn on turn {game.CurrentTurnNumber}");
-```
-
-**Previewing the spawn schedule for turn 1:**
-
-```csharp
-var schedule = CoinSpawnSchedule.For(1, Random.Shared);
-// Returns between 9 and 13 CoinType.Silver entries
-Console.WriteLine($"Turn 1 will spawn {schedule.Count} silver coin(s)");
 ```
 
 **Checking whether a specific position is blocked:**
@@ -252,8 +329,9 @@ bool blocked = game.Board.IsObstacleCovering(new Position(3, 3));
 
 | Test file | Tests | What is covered |
 |-----------|-------|-----------------|
-| `CoinSpawnScheduleTests.cs` | 16 | Turn 1 silver count bounds (9–13), turn 2–3 silver count bounds (2–4) with multi-seed verification, turn 4 always 4 gold, turn 5 always 3 gold, `DomainException` for turns 0, 6, and negative |
+| `CoinSpawnScheduleTests.cs` | 16 | Turn 1 silver count bounds (7–9), turn 2–3 silver count bounds (2–4) with multi-seed verification, turn 4 always 4 gold, turn 5 always 3 gold, `DomainException` for turns 0, 6, and negative |
 | `CoinSpawningTests.cs` | 22 | `SpawnCoins` outside `CoinSpawn` phase, spawn on Rock/Lake/interior Lake/occupied-coin/occupied-piece tiles all throw; spawn on free tile places Silver and Gold; `CoinsSpawned` event raised with correct `GameId`, `TurnNumber`, coin count, and positions; `GetFreeTiles` on empty board returns 64, excludes Rock tiles, Lake tiles, occupied coin tiles, occupied piece tiles, and combinations |
+| `CoinSpawnServiceTests.cs` | — | All 5 turn schedules via `ExecuteAsync`; tile-shortage edge case (fewer free tiles than scheduled — no exception, Warning logged); correct phase advance (`CoinSpawn → PlacePhase`); game saved after spawn |
 
 ---
 
