@@ -1,6 +1,6 @@
 # Bot API
 
-> **Last updated:** issue #38 — Board state query — GET /api/games/{gameId}/state
+> **Last updated:** issue #39 — Placement REST endpoint — POST /api/games/{gameId}/place
 
 ## Overview
 
@@ -336,6 +336,144 @@ curl -s https://<host>/api/games/3fa85f64-.../state \
 
 ---
 
+### `POST /api/games/{gameId}/place` — Submit a placement decision
+
+During `PlacePhase`, each bot calls this endpoint **exactly once per turn** to place a new piece on the board, replace a piece already on the board, or skip placement entirely. When both players have acted, the phase automatically advances to `MovePhase`.
+
+**Request**
+
+| Part | Value |
+|------|-------|
+| Method | `POST` |
+| Path | `/api/games/{gameId}/place` |
+| Header | `X-Bot-Token: <token>` |
+| Content-Type | `application/json` |
+
+**Path parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `gameId` | `Guid` | The game ID returned when joining or queue-matching |
+
+**Headers**
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-Bot-Token` | ✅ | The opaque `Guid` token returned on join |
+
+**Request body — action: `"place"`**
+
+Places an off-board piece at a valid entry-point tile.
+
+```json
+{
+  "action":   "place",
+  "pieceId":  "a1b2c3d4-5678-90ab-cdef-000000000001",
+  "position": { "row": 0, "col": 3 }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|:--------:|-------------|
+| `action` | `string` | ✅ | Must be `"place"` (case-insensitive) |
+| `pieceId` | `Guid` | ✅ | The off-board piece from your lineup to place |
+| `position` | `PositionDto` | ✅ | Target tile (`row`/`col`, zero-based 0–7) |
+
+**Request body — action: `"replace"`**
+
+Removes a piece that is already on the board and places a different piece from your lineup at the given position.
+
+```json
+{
+  "action":          "replace",
+  "pieceId":         "a1b2c3d4-5678-90ab-cdef-000000000002",
+  "replacedPieceId": "a1b2c3d4-5678-90ab-cdef-000000000001",
+  "position":        { "row": 0, "col": 3 }
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|:--------:|-------------|
+| `action` | `string` | ✅ | Must be `"replace"` (case-insensitive) |
+| `pieceId` | `Guid` | ✅ | The new (off-board) piece to put onto the board |
+| `replacedPieceId` | `Guid` | ✅ | The existing on-board piece to remove |
+| `position` | `PositionDto` | ✅ | Target tile for the new piece |
+
+**Request body — action: `"skip"`**
+
+Passes placement for this turn; no piece is added or moved.
+
+```json
+{
+  "action": "skip"
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|:--------:|-------------|
+| `action` | `string` | ✅ | Must be `"skip"` (case-insensitive) |
+
+**Response — 200 OK**
+
+Returned after any successful `place`, `replace`, or `skip` action.
+
+```json
+{
+  "phase":        "MovePhase",
+  "activePlayer": "f7e6d5c4-0000-0000-0000-000000000001"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `phase` | `string?` | Current phase after the action: `"PlacePhase"` (waiting for the other player) or `"MovePhase"` (both players have acted); `null` if the game has ended |
+| `activePlayer` | `string?` | `playerId` of the player to move in `MovePhase`; `null` while still in `PlacePhase` |
+
+> **Tip:** When `phase` is `"PlacePhase"` after your call, the other bot has not acted yet. Poll `GET /api/games/{gameId}/state` until `phase` becomes `"MovePhase"` before submitting your move.
+
+**Error responses**
+
+| Status | Title | Condition |
+|--------|-------|-----------|
+| `400 Bad Request` | Bad Request | Wrong phase (not `PlacePhase`); invalid or occupied position; piece does not belong to the player; missing required fields for the chosen action; unknown `action` value |
+| `403 Forbidden` | Forbidden | `X-Bot-Token` header is missing, not a valid `Guid`, or does not match any player in this game |
+| `404 Not Found` | Not Found | No game exists with the given `gameId` |
+| `409 Conflict` | Conflict | The player has already acted during `PlacePhase` this turn (`PlayerAlreadyActedException`) |
+
+All error responses use RFC 7807 problem details:
+
+```json
+{
+  "title":  "Conflict",
+  "detail": "Player f7e6d5c4-... has already acted during the Place Phase this turn.",
+  "status": 409
+}
+```
+
+**Examples**
+
+```bash
+# Place Mickey at row 0, col 3
+curl -s -X POST https://<host>/api/games/3fa85f64-.../place \
+  -H "X-Bot-Token: f7e6d5c4-..." \
+  -H "Content-Type: application/json" \
+  -d '{"action":"place","pieceId":"a1b2c3d4-...","position":{"row":0,"col":3}}'
+
+# Replace an existing piece
+curl -s -X POST https://<host>/api/games/3fa85f64-.../place \
+  -H "X-Bot-Token: f7e6d5c4-..." \
+  -H "Content-Type: application/json" \
+  -d '{"action":"replace","pieceId":"b2c3d4e5-...","replacedPieceId":"a1b2c3d4-...","position":{"row":0,"col":3}}'
+
+# Skip placement
+curl -s -X POST https://<host>/api/games/3fa85f64-.../place \
+  -H "X-Bot-Token: f7e6d5c4-..." \
+  -H "Content-Type: application/json" \
+  -d '{"action":"skip"}'
+```
+
+---
+
 ### Response DTO reference
 
 #### `BoardStateDto`
@@ -500,6 +638,8 @@ All five starter pieces are available on every fresh installation. Piece names a
 - `SetLineup` may only be called while the game is in `WaitingForBots` state; attempting it on an `InProgress` or `Finished` game throws `DomainException`.
 - A lineup slot can only be set **once** per player. Re-setting it throws `DomainException`.
 - `Game.Start()` is called automatically by the join handler when both lineups are present; bots do not need to call a separate start endpoint.
+- Each player may call `POST /api/games/{gameId}/place` **at most once per turn**. A second call in the same turn returns `409 Conflict` (`PlayerAlreadyActedException`).
+- `POST /api/games/{gameId}/place` is only valid during `PlacePhase`. Calling it during `MovePhase` or `CoinSpawn` returns `400 Bad Request`.
 - The queue service is an **in-memory singleton**. Queue state is lost on server restart; bots waiting across a server restart must re-queue.
 - Bearer tokens are `Guid` values with no expiry. They are stored in the `BotRegistrations` SQL table and survive server restarts.
 
@@ -513,9 +653,13 @@ All five starter pieces are available on every fresh installation. Piece names a
 | Bot registration entity | Domain | `BotRegistration` (in `ScrambleCoin.Domain.BotRegistrations`) |
 | Full-game guard | Domain | `GameFullException` |
 | Missing-game guard | Domain | `GameNotFoundException` |
+| Already-acted guard | Domain | `PlayerAlreadyActedException` |
 | Piece construction | Domain | `PieceFactory.Create(name, playerId)` |
 | Create-game use case | Application | `CreateGameCommand` / `CreateGameCommandHandler` |
 | Join-game use case | Application | `JoinGameCommand` / `JoinGameCommandHandler` |
+| Place-piece use case | Application | `PlacePieceCommand` / `PlacePieceCommandHandler` |
+| Replace-piece use case | Application | `ReplacePieceCommand` / `ReplacePieceCommandHandler` |
+| Skip-placement use case | Application | `SkipPlacementCommand` / `SkipPlacementCommandHandler` |
 | Queue contract | Application | `IQueueService`, `QueueEntry` record |
 | Bot registration contract | Application | `IBotRegistrationRepository` |
 | Queue implementation | Infrastructure | `QueueService` (singleton, `ConcurrentQueue<T>`) |
