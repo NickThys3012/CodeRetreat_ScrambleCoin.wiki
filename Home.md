@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query
 
 ## Overview
 
@@ -23,7 +23,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow, `MoveAllPieces`, `MoveAllPiecesCommand` |
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |
-| [Bot API](Bot-API) | Game session endpoints — create game, join game, matchmaking queue, authentication |
+| [Bot API](Bot-API) | Game session endpoints — create game, join game, matchmaking queue, read board state, authentication |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 
 ---
@@ -36,8 +36,9 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
    - *Admin-directed:* receive a `gameId` from the organiser, then call `POST /api/games/{gameId}/join` with your 5-piece lineup.
    - *Matchmaking:* call `POST /api/games/queue` with your lineup; poll `GET /api/games/queue/{queueId}` until you are matched.
 4. **Save** the `playerId` and `token` returned — you need both for every subsequent API call.
-5. **Listen** for turn events on the SignalR hub (`/hubs/game`).
-6. **Send moves** in response to each `TurnStarted` event — you have a fixed time window to respond.
+5. **Poll board state** on each turn — call `GET /api/games/{gameId}/state` with your `X-Bot-Token` header to get the full board, your pieces, opponent pieces, and available coins.
+6. **Listen** for turn events on the SignalR hub (`/hubs/game`).
+7. **Send moves** in response to each `TurnStarted` event — you have a fixed time window to respond.
 
 See the [Bot API](Bot-API) page for full endpoint reference and request/response examples.
 

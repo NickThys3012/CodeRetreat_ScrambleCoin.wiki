@@ -1,6 +1,6 @@
 # Bot API
 
-> **Last updated:** issue #37 — Game session management — create game & bot registration endpoints
+> **Last updated:** issue #38 — Board state query — GET /api/games/{gameId}/state
 
 ## Overview
 
@@ -230,6 +230,190 @@ while true; do
   sleep 2
 done
 ```
+
+---
+
+### `GET /api/games/{gameId}/state` — Read board state
+
+Returns the complete, current board state for the given game as seen by the requesting bot. All perspective-relative fields (`yourScore`, `yourPieces`, `opponentPieces`) are relative to the bot whose token is supplied. Both players see the full board — there is no hidden information.
+
+**Request**
+
+| Part | Value |
+|------|-------|
+| Method | `GET` |
+| Path | `/api/games/{gameId}/state` |
+| Header | `X-Bot-Token: <token>` |
+
+**Path parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `gameId` | `Guid` | The game ID returned when joining or queue-matching |
+
+**Headers**
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-Bot-Token` | ✅ | The opaque `Guid` token returned on join |
+
+**Response — 200 OK**
+
+```json
+{
+  "turn": 2,
+  "phase": "MovePhase",
+  "yourScore": 3,
+  "opponentScore": 1,
+  "board": {
+    "tiles": [
+      {
+        "position": { "row": 0, "col": 0 },
+        "isObstacle": false,
+        "occupant": null,
+        "fencedEdges": []
+      },
+      {
+        "position": { "row": 1, "col": 2 },
+        "isObstacle": false,
+        "occupant": { "type": "coin", "coinType": "Silver", "value": 1 },
+        "fencedEdges": ["South"]
+      },
+      {
+        "position": { "row": 3, "col": 4 },
+        "isObstacle": false,
+        "occupant": { "type": "piece", "pieceId": "a1b2c3d4-...", "name": "Mickey", "playerId": "f7e6d5c4-..." },
+        "fencedEdges": []
+      }
+    ]
+  },
+  "yourPieces": [
+    {
+      "pieceId": "a1b2c3d4-...",
+      "name": "Mickey",
+      "position": { "row": 3, "col": 4 },
+      "movementType": "Orthogonal",
+      "maxDistance": 3,
+      "movesPerTurn": 1,
+      "isOnBoard": true
+    }
+  ],
+  "opponentPieces": [
+    {
+      "pieceId": "b2c3d4e5-...",
+      "name": "Minnie",
+      "position": null,
+      "movementType": "Diagonal",
+      "maxDistance": 3,
+      "movesPerTurn": 1,
+      "isOnBoard": false
+    }
+  ],
+  "availableCoins": [
+    {
+      "position": { "row": 1, "col": 2 },
+      "coinType": "Silver",
+      "value": 1
+    }
+  ],
+  "activePlayer": "f7e6d5c4-..."
+}
+```
+
+**Error responses**
+
+| Status | Condition |
+|--------|-----------|
+| `403 Forbidden` | `X-Bot-Token` header is missing, not a valid `Guid`, or does not belong to a player in this game |
+| `404 Not Found` | No game exists with the given `gameId` |
+
+**Example**
+
+```bash
+curl -s https://<host>/api/games/3fa85f64-.../state \
+  -H "X-Bot-Token: f7e6d5c4-..."
+```
+
+---
+
+### Response DTO reference
+
+#### `BoardStateDto`
+
+Top-level response object. All perspective-relative fields use the requesting bot's point of view.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `turn` | `int` | Current turn number (1–5); `0` before the game starts |
+| `phase` | `string?` | Current phase: `"CoinSpawn"`, `"PlacePhase"`, `"MovePhase"`, or `null` if the game has not started |
+| `yourScore` | `int` | Requesting bot's coin score |
+| `opponentScore` | `int` | Opponent's coin score |
+| `board` | `BoardDto` | Full 8×8 board with all tiles |
+| `yourPieces` | `PieceDto[]` | All pieces in the requesting bot's lineup (on-board and waiting) |
+| `opponentPieces` | `PieceDto[]` | All pieces in the opponent's lineup |
+| `availableCoins` | `CoinDto[]` | All coins currently on the board |
+| `activePlayer` | `string?` | `playerId` of the player whose turn it is; `null` outside `MovePhase` |
+
+#### `BoardDto`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `tiles` | `TileDto[]` | All 64 tiles in row-major order (row 0 first, col 0–7, then row 1, …) |
+
+#### `TileDto`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `position` | `PositionDto` | Row/column coordinates of this tile |
+| `isObstacle` | `bool` | `true` when the tile is covered by a Rock or Lake (impassable, cannot be entered) |
+| `occupant` | `TileOccupantDto?` | Current tile contents; `null` if the tile is empty |
+| `fencedEdges` | `string[]` | Directions where a fence blocks movement **out of** this tile. Possible values: `"North"`, `"South"`, `"East"`, `"West"` |
+
+> **Fence rule:** A fence on an edge is listed on **both** tiles that share that edge. Check both the tile you are leaving and the tile you are entering for blocking fences. Fences also block diagonal movement if two fences meet at a corner.
+
+#### `PositionDto`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `row` | `int` | Zero-based row index (0 = top row) |
+| `col` | `int` | Zero-based column index (0 = left column) |
+
+#### `TileOccupantDto`
+
+Discriminated union — inspect `type` first.
+
+| Field | `type = "coin"` | `type = "piece"` |
+|-------|-----------------|------------------|
+| `type` | `"coin"` | `"piece"` |
+| `coinType` | `"Silver"` or `"Gold"` | `null` |
+| `value` | `1` (Silver) or `3` (Gold) | `null` |
+| `pieceId` | `null` | Piece `Guid` |
+| `name` | `null` | Piece display name (e.g. `"Mickey"`) |
+| `playerId` | `null` | Owner's player `Guid` |
+
+#### `PieceDto`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `pieceId` | `Guid` | Unique identifier for this piece instance |
+| `name` | `string` | Display name (e.g. `"Mickey"`, `"Minnie"`) |
+| `position` | `PositionDto?` | Current board position, or `null` if the piece has not been placed yet |
+| `movementType` | `string` | One of `"Orthogonal"`, `"Diagonal"`, `"AnyDirection"` |
+| `maxDistance` | `int` | Maximum tiles the piece may move per move action |
+| `movesPerTurn` | `int` | Number of move actions the piece must perform each turn |
+| `isOnBoard` | `bool` | `true` when the piece is currently placed on the board |
+
+> **Tip:** A piece with `isOnBoard = false` has `position = null`. Always check `isOnBoard` before using `position`.
+
+#### `CoinDto`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `position` | `PositionDto` | Tile this coin occupies |
+| `coinType` | `string` | `"Silver"` (1 pt) or `"Gold"` (3 pts) |
+| `value` | `int` | Point value: `1` for Silver, `3` for Gold |
+
+> `availableCoins` lists every coin currently on tiles. A coin disappears from this list the moment a piece moves through (or lands on) its tile. Coins listed here also appear as occupants in the matching `TileDto.occupant`.
 
 ---
 
