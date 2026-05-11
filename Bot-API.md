@@ -1,6 +1,6 @@
 # Bot API
 
-> **Last updated:** issue #39 — Placement REST endpoint — POST /api/games/{gameId}/place
+> **Last updated:** issue #40 — Movement REST endpoint — POST /api/games/{gameId}/move
 
 ## Overview
 
@@ -474,6 +474,145 @@ curl -s -X POST https://<host>/api/games/3fa85f64-.../place \
 
 ---
 
+### `POST /api/games/{gameId}/move` — Submit a piece move
+
+During `MovePhase`, each bot calls this endpoint once **per piece on the board** to move that piece. PlayerOne must finish moving all their pieces before PlayerTwo may submit any moves — this sequential order is enforced by the domain. When all pieces from both players have acted, the phase auto-advances to `CoinSpawnPhase` for the next turn.
+
+**Request**
+
+| Part | Value |
+|------|-------|
+| Method | `POST` |
+| Path | `/api/games/{gameId}/move` |
+| Header | `X-Bot-Token: <token>` |
+| Content-Type | `application/json` |
+
+**Path parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `gameId` | `Guid` | The game ID returned when joining or queue-matching |
+
+**Headers**
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-Bot-Token` | ✅ | The opaque `Guid` token returned on join |
+
+**Request body**
+
+```json
+{
+  "pieceId": "a1b2c3d4-5678-90ab-cdef-000000000001",
+  "segments": [
+    [
+      { "row": 0, "col": 1 },
+      { "row": 0, "col": 2 }
+    ]
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|:--------:|-------------|
+| `pieceId` | `Guid` | ✅ | The on-board piece to move |
+| `segments` | `array` | ✅ | One element per `movesPerTurn` for this piece (see below) |
+
+**Understanding `segments`**
+
+`segments` is an **array of arrays**. The outer array has exactly one entry per `movesPerTurn` value of the piece. Each inner array is the **path** the piece travels during that move action — an ordered list of `{ row, col }` positions the piece steps through, **not including the starting position**.
+
+- For a piece with `movesPerTurn = 1`, supply exactly one segment.
+- For a piece with `movesPerTurn = 2`, supply two segments.
+- The path is validated against the piece's `movementType` and `maxDistance`.
+- An empty inner segment `[]` is permitted **only** when `movesPerTurn == 1` and the piece has no valid moves available (e.g. surrounded by obstacles).
+
+**Example — single move action, 2 steps orthogonally**
+
+```json
+{
+  "pieceId": "a1b2c3d4-5678-90ab-cdef-000000000001",
+  "segments": [
+    [{ "row": 0, "col": 1 }, { "row": 0, "col": 2 }]
+  ]
+}
+```
+
+**Example — piece with no valid moves (empty segment)**
+
+```json
+{
+  "pieceId": "a1b2c3d4-5678-90ab-cdef-000000000001",
+  "segments": [[]]
+}
+```
+
+**Response — 200 OK**
+
+```json
+{
+  "phase":         "MovePhase",
+  "activePlayer":  "f7e6d5c4-0000-0000-0000-000000000002",
+  "yourScore":     3,
+  "opponentScore": 1
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `phase` | `string?` | Current phase after the move: `"MovePhase"` (more pieces to move) or `"CoinSpawnPhase"` (all pieces have moved, turn rolls over); `null` if the game has ended |
+| `activePlayer` | `Guid?` | The `playerId` of the next player to move, or `null` when `MovePhase` has ended (i.e. `phase` is `"CoinSpawnPhase"`) |
+| `yourScore` | `int` | Your current coin score after the move |
+| `opponentScore` | `int` | Opponent's current coin score after the move |
+
+> **Coin collection:** Coins are collected as the piece steps through each tile in the path. Scores are updated immediately and reflected in `yourScore` / `opponentScore`.
+
+> **Turn rollover:** When `phase` returns as `"CoinSpawnPhase"`, the turn has rolled over. New coins will be spawned automatically by the server. Poll `GET /api/games/{gameId}/state` to confirm the board state at the start of the next turn.
+
+**Error responses**
+
+| Status | Title | Condition |
+|--------|-------|-----------|
+| `400 Bad Request` | Bad Request | Not in `MovePhase`; not the requesting player's turn; `segments` is null; invalid position in a segment; piece already moved this turn; path violates movement rules |
+| `403 Forbidden` | Forbidden | `X-Bot-Token` header is missing, not a valid `Guid`, or does not resolve to a player registered in this game |
+| `404 Not Found` | Not Found | No game exists with the given `gameId` |
+
+All error responses use RFC 7807 problem details:
+
+```json
+{
+  "title":  "Bad Request",
+  "detail": "It is not your turn to move.",
+  "status": 400
+}
+```
+
+**Examples**
+
+```bash
+# Move Mickey two tiles east (orthogonal, 1 move action)
+curl -s -X POST https://<host>/api/games/3fa85f64-.../move \
+  -H "X-Bot-Token: f7e6d5c4-..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pieceId": "a1b2c3d4-...",
+    "segments": [
+      [{"row": 0, "col": 1}, {"row": 0, "col": 2}]
+    ]
+  }'
+
+# Submit an empty move for a trapped piece
+curl -s -X POST https://<host>/api/games/3fa85f64-.../move \
+  -H "X-Bot-Token: f7e6d5c4-..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pieceId": "a1b2c3d4-...",
+    "segments": [[]]
+  }'
+```
+
+---
+
 ### Response DTO reference
 
 #### `BoardStateDto`
@@ -645,7 +784,13 @@ All five starter pieces are available on every fresh installation. Piece names a
 
 ---
 
-## Architecture notes
+- `POST /api/games/{gameId}/move` is only valid during `MovePhase`. Calling it during `PlacePhase` or `CoinSpawn` returns `400 Bad Request`.
+- Moves are **sequential by player**: all of PlayerOne's pieces must finish moving before PlayerTwo may submit any moves. A `400` is returned if PlayerTwo attempts to move while PlayerOne still has unmoved pieces.
+- Each piece may be moved **at most once per turn**. A second call for the same `pieceId` in the same turn returns `400`.
+- The `segments` array must **not be null**; a null value returns `400` (not `500`).
+- An empty inner segment `[]` is only accepted when `movesPerTurn == 1` and the piece is genuinely unable to move.
+
+---
 
 | Concern | Layer | Type |
 |---------|-------|------|
@@ -660,6 +805,8 @@ All five starter pieces are available on every fresh installation. Piece names a
 | Place-piece use case | Application | `PlacePieceCommand` / `PlacePieceCommandHandler` |
 | Replace-piece use case | Application | `ReplacePieceCommand` / `ReplacePieceCommandHandler` |
 | Skip-placement use case | Application | `SkipPlacementCommand` / `SkipPlacementCommandHandler` |
+| Move-piece use case | Application | `MovePieceCommand` / `MovePieceCommandHandler` |
+| Move result DTO | Application | `MoveResult` record (`Phase`, `ActivePlayer`, `YourScore`, `OpponentScore`) |
 | Queue contract | Application | `IQueueService`, `QueueEntry` record |
 | Bot registration contract | Application | `IBotRegistrationRepository` |
 | Queue implementation | Infrastructure | `QueueService` (singleton, `ConcurrentQueue<T>`) |

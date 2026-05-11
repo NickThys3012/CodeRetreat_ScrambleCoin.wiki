@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint
 
 ## Overview
 
@@ -38,7 +38,8 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 4. **Save** the `playerId` and `token` returned — you need both for every subsequent API call.
 5. **Poll board state** on each turn — call `GET /api/games/{gameId}/state` with your `X-Bot-Token` header to get the full board, your pieces, opponent pieces, and available coins.
 6. **Listen** for turn events on the SignalR hub (`/hubs/game`).
-7. **Send moves** in response to each `TurnStarted` event — you have a fixed time window to respond.
+7. **Submit placements** each turn — call `POST /api/games/{gameId}/place` with your `X-Bot-Token` header to place, replace, or skip placement.
+8. **Submit moves** each turn — once in `MovePhase`, call `POST /api/games/{gameId}/move` once per on-board piece. PlayerOne must finish all moves before PlayerTwo may act.
 
 See the [Bot API](Bot-API) page for full endpoint reference and request/response examples.
 
