@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement
 
 ## Overview
 
@@ -20,6 +20,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Domain Model](Domain-Model) | Core value objects and exceptions (`Position`, `CoinType`, `DomainException`) |
 | [Board and Tiles](Board-and-Tiles) | `Board`, `Tile`, `Coin`, obstacle types (`Rock`, `Lake`, `Fence`), movement validity |
 | [Pieces](Pieces) | `Piece`, `Lineup`, `MovementType`, `EntryPointType` |
+| [Movement Types](Movement-Types) | Reference for all movement types (Orthogonal, Diagonal, AnyDirection, Jump) |
 | [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow, `MoveAllPieces`, `MoveAllPiecesCommand` |
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |

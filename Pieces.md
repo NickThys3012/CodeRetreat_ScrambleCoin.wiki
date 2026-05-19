@@ -1,6 +1,6 @@
 # Pieces
 
-> **Last updated:** issue #6 — Piece domain model
+> **Last updated:** issue #6, #44 — Piece domain model · Jump movement type
 
 ## Overview
 
@@ -63,8 +63,9 @@ Determines the directions in which a piece may move.
 | `Orthogonal` | Up, down, left, right (cardinal directions only) |
 | `Diagonal` | Four diagonal directions only |
 | `AnyDirection` | Any of the eight directions (orthogonal or diagonal) |
+| `Jump` | Teleports directly to destination, ignoring obstacles and pieces along the path; only collects coins at the destination tile |
 
-> **Note:** The overview also describes *Jump*, *Charge*, and *Ethereal* movement styles — these are special behaviours that layer on top of the base `MovementType` and will be modelled as additional properties in a future issue.
+**Note:** Jump uses Chebyshev distance (max of |Δrow|, |Δcol|) to determine if the destination is within range. See [Game Rules — Jump Movement](Game-Rules#jump-movement-issue-44) for complete details.
 
 ---
 

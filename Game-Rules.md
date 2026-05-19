@@ -1,6 +1,6 @@
 # Game Rules
 
-> **Last updated:** issues #8, #10, #11 — Turn structure & phase enforcement · Piece placement & replace phase · Basic movement & coin collection
+> **Last updated:** issues #8, #10, #11, #44 — Turn structure & phase enforcement · Piece placement & replace phase · Basic movement & coin collection · Jump movement (teleport to destination)
 
 ## Overview
 
@@ -536,6 +536,55 @@ Throws `DomainException` when:
 - The player has already submitted moves this `MovePhase`
 - The `moves` list does not match the set of on-board pieces exactly
 - Any segment count, step direction, passability, or occupancy rule is violated
+
+---
+
+## Jump Movement (Issue #44)
+
+Jump is a special movement type that allows pieces to teleport directly to their destination, ignoring all obstacles and pieces along the path. Jump pieces are represented by `MovementType.Jump` in the domain model.
+
+### How Jump Works
+
+**Segment model:** Unlike standard movement which submits a list of steps, a Jump segment contains exactly **one position** — the destination. The piece teleports directly from its current position to the destination.
+
+**Direction constraints:** Jump respects the base movement type for direction validation:
+- `Orthogonal + Jump` — destination must be on the same row or column (horizontal/vertical)
+- `Diagonal + Jump` — destination must be on a diagonal line from the starting position
+- `AnyDirection + Jump` — destination may be in any direction
+
+**Distance calculation:** Jump uses **Chebyshev distance** (also called king-move distance or Chebyshev metric) to determine if the destination is within range. This is the **maximum of the absolute differences** in row and column:
+- Distance from (0,0) to (3,0) = max(|3−0|, |0−0|) = **3** tiles
+- Distance from (0,0) to (2,2) = max(|2−0|, |2−0|) = **2** tiles
+- Distance from (0,0) to (2,3) = max(|2−0|, |3−0|) = **3** tiles
+
+Destination must satisfy `distance ≤ piece.MaxDistance`.
+
+**Destination validation:** The destination tile must:
+1. **Not be occupied by a piece** (Jump cannot land on allies or opponents)
+2. **Not be covered by an obstacle** (Rock, Lake, or Fence)
+3. **Be within MaxDistance** (measured as Chebyshev distance)
+
+The path **between** the current position and destination is **not checked** — obstacles and pieces along the way do not block the jump.
+
+**Coin collection:** Only the coin at the destination tile is collected (if any). Coins on intermediate tiles are **not** collected. A `CoinCollected` event is raised only for the destination coin.
+
+**Multi-move Jump pieces:** Pieces with `MovesPerTurn > 1` (e.g., Nala, Simba) execute each jump independently. After each jump, the piece's new position becomes the starting position for the next jump in the sequence. Each jump must satisfy all validation rules independently.
+
+### Example
+
+**Setup:** Goofy (Any 3 Jump) is at position (0,0). There is:
+- A coin at (1,1) [intermediate position]
+- An obstacle at (2,0) [intermediate position]
+- An empty tile at (3,0) [destination]
+
+**Action:** Jump from (0,0) to (3,0)
+
+**Result:**
+- Piece moves to (3,0) ✓
+- Distance = max(|3−0|, |0−0|) = 3 ≤ MaxDistance(3) ✓
+- Intermediate coin at (1,1) is **not** collected ✗
+- Intermediate obstacle at (2,0) is **ignored** ✓
+- Score increases by 0 (no coin at destination) = Score stays 0
 
 ---
 
