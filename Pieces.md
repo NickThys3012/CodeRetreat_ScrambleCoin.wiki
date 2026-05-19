@@ -1,10 +1,12 @@
 # Pieces
 
-> **Last updated:** issue #6, #44 — Piece domain model · Jump movement type
+> **Last updated:** issue #6, #44, #48 — Piece domain model · Jump movement type · Multi-step movement sequences
 
 ## Overview
 
 A piece is a player's figurine placed on the board and moved each turn to collect coins. Each piece has a unique identity, an owner, movement characteristics, and an entry-point constraint that controls where it can be placed. Before a game starts, each player submits a `Lineup` — an immutable, ordered selection of exactly five pieces.
+
+Most pieces move once per turn with uniform movement constraints. However, **multi-step pieces** (e.g., Cogsworth, Lumiere) perform multiple sequential moves in a single turn, with distinct movement constraints for each segment. See [Multi-Step Movement](Piece-Movement-Multi-Step) for details.
 
 ## Key Concepts
 
@@ -15,6 +17,7 @@ A piece is a player's figurine placed on the board and moved each turn to collec
 | **Movement type** | The set of directions a piece may move |
 | **Max distance** | The maximum number of tiles the piece may travel in one move action |
 | **Moves per turn** | How many move actions the piece must use per turn; all must be consumed |
+| **Movement pattern** | Per-segment movement constraints for multi-step pieces (movement type + max distance per segment) |
 | **Lineup** | An immutable ordered collection of exactly 5 pieces submitted before the game |
 
 ---
@@ -34,12 +37,13 @@ A player's piece that can be placed on the board and moved around.
 | `PlayerId` | `Guid` | Identifier of the owning player |
 | `Position` | `Position?` | Current board position; `null` when the piece has not been placed yet |
 | `EntryPointType` | `EntryPointType` | Controls which tiles are valid when placing the piece |
-| `MovementType` | `MovementType` | Controls the allowed movement directions |
-| `MaxDistance` | `int` | Maximum tiles per move action (≥ 1) |
+| `MovementType` | `MovementType` | Controls the allowed movement directions (base type; see `MovementPatterns` for multi-step pieces) |
+| `MaxDistance` | `int` | Maximum tiles per move action (≥ 1); base value (see `MovementPatterns` for multi-step pieces) |
 | `MovesPerTurn` | `int` | Number of move actions per turn; all must be used (≥ 1) |
+| `MovementPatterns` | `IReadOnlyList<MovementPattern>` | Per-segment movement constraints for multi-step sequences. Count equals `MovesPerTurn`. For single-move pieces, contains one default pattern matching base `MovementType` and `MaxDistance` |
 | `IsOnBoard` | `bool` | `true` when `Position` is not `null` |
-| `Piece(Guid id, string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn)` | constructor | Full constructor; throws `DomainException` for invalid arguments |
-| `Piece(string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn)` | constructor | Convenience constructor that auto-generates `Id` |
+| `Piece(Guid id, string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn, IReadOnlyList<MovementPattern>? movementPatterns = null)` | constructor | Full constructor with optional multi-step patterns; throws `DomainException` for invalid arguments |
+| `Piece(string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn, IReadOnlyList<MovementPattern>? movementPatterns = null)` | constructor | Convenience constructor that auto-generates `Id` |
 | `PlaceAt(Position position)` | `void` | Sets `Position` to the given value. Throws `DomainException` if `position` is `null` |
 | `RemoveFromBoard()` | `void` | Sets `Position` to `null`; the piece is no longer on the board |
 
@@ -47,8 +51,27 @@ A player's piece that can be placed on the board and moved around.
 - `name` is `null` or whitespace
 - `maxDistance < 1`
 - `movesPerTurn < 1`
+- `movementPatterns` is provided but `movementPatterns.Count != movesPerTurn`
 
 **Throws `DomainException`** from `PlaceAt` when `position` is `null`.
+
+---
+
+### `MovementPattern`
+
+**Namespace:** `ScrambleCoin.Domain.ValueObjects`
+
+Represents movement constraints for a single segment of a multi-step movement sequence.
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `MovementType` | `MovementType` | The allowed directions for this segment |
+| `MaxDistance` | `int` | Maximum tiles this segment may cover (≥ 1) |
+| `MovementPattern(MovementType, int maxDistance)` | constructor | Creates a pattern; throws `DomainException` if `maxDistance < 1` |
+| `Equals(object?)` | `bool` | Equality based on both `MovementType` and `MaxDistance` |
+| `GetHashCode()` | `int` | Hash code for use in collections |
+
+See [Multi-Step Movement](Piece-Movement-Multi-Step) for detailed information about constructing and using movement patterns.
 
 ---
 
@@ -63,10 +86,9 @@ Determines the directions in which a piece may move and the movement behavior.
 | `Orthogonal` | Up, down, left, right (cardinal directions only) |
 | `Diagonal` | Four diagonal directions only |
 | `AnyDirection` | Any of the eight directions (orthogonal or diagonal) |
-| `Charge` | Slides automatically in one orthogonal direction until blocked by obstacle, piece, fence, or board edge; player specifies direction only; collects coins along entire slide path |
 | `Jump` | Teleports directly to destination, ignoring obstacles and pieces along the path; only collects coins at the destination tile |
 
-**Note:** Jump uses Chebyshev distance (max of |Δrow|, |Δcol|) to determine if the destination is within range. Charge automatically computes the slide distance. See [Movement Types](Movement-Types) for complete details, and [Charge Movement](Charge-Movement) for Charge-specific rules.
+**Note:** Jump uses Chebyshev distance (max of |Δrow|, |Δcol|) to determine if the destination is within range. See [Game Rules — Jump Movement](Game-Rules#jump-movement-issue-44) for complete details.
 
 ---
 
@@ -112,40 +134,116 @@ Implements `IEquatable<Lineup>`, `==`, and `!=`.
 - Every `Piece` must have a non-empty `Name`.
 - `MaxDistance` must be at least `1`.
 - `MovesPerTurn` must be at least `1`. When `MovesPerTurn > 1`, all move actions must be consumed on each turn — partial use is not allowed.
+- `MovementPatterns.Count` must equal `MovesPerTurn`.
+- For single-move pieces, if `movementPatterns` is `null` in the constructor, a default pattern is auto-generated matching the base `MovementType` and `MaxDistance`.
 - A `Lineup` contains exactly **5** pieces with **unique** `Id`s.
 - Lineup equality is **order-dependent**: `[A, B, C, D, E] ≠ [B, A, C, D, E]`.
 - A maximum of **3 pieces per player** may be on the board at any time (enforced by the `Game` aggregate).
 
 ## Examples
 
+### Example 1: Single-Move Piece (Mickey)
+
 ```csharp
 var playerId = Guid.NewGuid();
 
-// Create a piece (Id auto-generated)
+// Create Mickey (single-move piece)
 var mickey = new Piece(
-    name:          "Mickey Mouse",
+    name:          "Mickey",
     playerId:      playerId,
     entryPointType: EntryPointType.Borders,
     movementType:  MovementType.Orthogonal,
     maxDistance:   3,
     movesPerTurn:  1);
+    // movementPatterns: null (auto-generates default)
+
+// Default pattern auto-generated
+Console.WriteLine(mickey.MovesPerTurn);           // 1
+Console.WriteLine(mickey.MovementPatterns.Count); // 1
+Console.WriteLine(mickey.MovementPatterns[0].MovementType); // Orthogonal
+Console.WriteLine(mickey.MovementPatterns[0].MaxDistance);  // 3
 
 // Place it on the board
 mickey.PlaceAt(new Position(0, 3));
 Console.WriteLine(mickey.IsOnBoard); // true
 Console.WriteLine(mickey.Position);  // (0, 3)
 
-// Remove from board (e.g. replaced by player)
+// Remove from board
 mickey.RemoveFromBoard();
 Console.WriteLine(mickey.IsOnBoard); // false
+```
+
+### Example 2: Multi-Step Piece (Cogsworth)
+
+```csharp
+var playerId = Guid.NewGuid();
+
+// Create Cogsworth using PieceFactory (multi-step piece)
+var cogsworth = PieceFactory.Create("Cogsworth", playerId);
+
+// Cogsworth has 2 segments with distinct constraints
+Console.WriteLine(cogsworth.MovesPerTurn);           // 2
+Console.WriteLine(cogsworth.MovementPatterns.Count); // 2
+
+// Segment 1: AnyDirection, max 1 tile
+Console.WriteLine(cogsworth.MovementPatterns[0].MovementType); // AnyDirection
+Console.WriteLine(cogsworth.MovementPatterns[0].MaxDistance);  // 1
+
+// Segment 2: Orthogonal, max 2 tiles
+Console.WriteLine(cogsworth.MovementPatterns[1].MovementType); // Orthogonal
+Console.WriteLine(cogsworth.MovementPatterns[1].MaxDistance);  // 2
+```
+
+### Example 3: Custom Multi-Step Piece
+
+```csharp
+var playerId = Guid.NewGuid();
+
+// Create a custom 2-move piece: Diagonal 1, then Orthogonal 2
+var patterns = new[] {
+    new MovementPattern(MovementType.Diagonal, 1),
+    new MovementPattern(MovementType.Orthogonal, 2)
+};
+
+var customPiece = new Piece(
+    name:              "CustomPiece",
+    playerId:          playerId,
+    entryPointType:    EntryPointType.Borders,
+    movementType:      MovementType.Diagonal,  // Base type (informational)
+    maxDistance:       2,                      // Base distance (informational)
+    movesPerTurn:      2,
+    movementPatterns:  patterns);
+
+Console.WriteLine(customPiece.MovementPatterns.Count);  // 2
+Console.WriteLine(customPiece.MovementPatterns[0].MovementType); // Diagonal
+Console.WriteLine(customPiece.MovementPatterns[1].MovementType); // Orthogonal
+```
+
+### Example 4: Build a Lineup
+
+```csharp
+var playerId = Guid.NewGuid();
+
+// Create 5 pieces
+var mickey   = new Piece("Mickey", playerId, EntryPointType.Borders, MovementType.Orthogonal, 3, 1);
+var minnie   = new Piece("Minnie", playerId, EntryPointType.Borders, MovementType.Diagonal, 3, 1);
+var donald   = new Piece("Donald", playerId, EntryPointType.Corners, MovementType.AnyDirection, 3, 1);
+var goofy    = new Piece("Goofy", playerId, EntryPointType.Corners, MovementType.Jump, 3, 1);
+var cogsworth = PieceFactory.Create("Cogsworth", playerId);
 
 // Build a lineup of 5 pieces
-var lineup = new Lineup(new[] { mickey, minnie, donald, goofy, scrooge });
+var lineup = new Lineup(new[] { mickey, minnie, donald, goofy, cogsworth });
 Console.WriteLine(lineup.Pieces.Count); // 5
+
+// Lineups are order-dependent for equality
+var lineup2 = new Lineup(new[] { cogsworth, mickey, minnie, donald, goofy });
+Console.WriteLine(lineup == lineup2);   // false (different order)
 ```
 
 ## Related Pages
 
-- [Domain Model](Domain-Model)
-- [Board and Tiles](Board-and-Tiles)
-- [Game Rules](Game-Rules)
+- [Domain Model](Domain-Model) — Value objects and entities in the domain layer
+- [Board and Tiles](Board-and-Tiles) — Tile model, obstacles, position validation
+- [Movement Types](Movement-Types) — Detailed reference for all movement types
+- [Piece Movement Multi-Step](Piece-Movement-Multi-Step) — Multi-step movement sequences (Cogsworth, Lumiere, Remy, Anna, Olaf, Kristoff)
+- [Game Rules](Game-Rules) — Movement validation, coin collection, turn sequence

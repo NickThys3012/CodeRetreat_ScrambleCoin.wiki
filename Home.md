@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #48 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Multi-step movement sequences
 
 ## Overview
 
@@ -19,8 +19,9 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Architecture](Architecture) | Solution structure, tech stack, Clean Architecture layers |
 | [Domain Model](Domain-Model) | Core value objects and exceptions (`Position`, `CoinType`, `DomainException`) |
 | [Board and Tiles](Board-and-Tiles) | `Board`, `Tile`, `Coin`, obstacle types (`Rock`, `Lake`, `Fence`), movement validity |
-| [Pieces](Pieces) | `Piece`, `Lineup`, `MovementType`, `EntryPointType` |
-| [Movement Types](Movement-Types) | Reference for all movement types (Orthogonal, Diagonal, AnyDirection, Charge, Jump) |
+| [Pieces](Pieces) | `Piece`, `Lineup`, `MovementType`, `EntryPointType`, `MovementPattern` |
+| [Movement Types](Movement-Types) | Reference for all movement types (Orthogonal, Diagonal, AnyDirection, Charge, Jump); multi-step segments |
+| [Piece Movement Multi-Step](Piece-Movement-Multi-Step) | Multi-step movement sequences (Cogsworth, Lumiere, Remy, Anna, Olaf, Kristoff) — segmented sequences with distinct constraints |
 | [Charge Movement](Charge-Movement) | Charge ability — slide until blocked, automatic distance, coin collection |
 | [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow, `MoveAllPieces`, `MoveAllPiecesCommand` |
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
@@ -50,6 +51,28 @@ Key rules to remember:
 - The game lasts **5 turns** per player; you always go first.
 - **Silver coins = 1 pt**, **Gold coins = 3 pts**; highest score wins.
 - A forfeit (disconnecting mid-game after lineup submission) counts as a loss.
+
+---
+
+## Piece Movement Guide
+
+### Single-Move Pieces (Classic)
+
+These pieces move **once per turn** with uniform movement constraints:
+- **Orthogonal** (Mickey): Move up, down, left, right up to 3 tiles
+- **Diagonal** (Minnie): Move diagonally up to 3 tiles
+- **AnyDirection** (Donald, Scrooge): Move in any direction up to 3 or 2 tiles
+- **Jump** (Goofy): Teleport to any tile up to 3 tiles away
+
+### Multi-Step Pieces (Segmented)
+
+These pieces perform **2–3 sequential moves** in a single turn, each with distinct constraints (see [Piece Movement Multi-Step](Piece-Movement-Multi-Step)):
+- **Cogsworth**: Any direction 1 tile, then Orthogonal up to 2 tiles
+- **Lumiere**: Any direction 1 tile, then Diagonal up to 2 tiles
+- **Remy**: Diagonal up to 2 tiles, then Diagonal up to 2 tiles
+- **Anna**: Orthogonal 1 tile × 3 (all 3 must be used)
+- **Olaf**: Any direction 1 tile × 2 (both must be used)
+- **Kristoff**: Diagonal 1 tile × 3 (all 3 must be used)
 
 ---
 
