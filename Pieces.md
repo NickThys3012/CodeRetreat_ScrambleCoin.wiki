@@ -56,16 +56,17 @@ A player's piece that can be placed on the board and moved around.
 
 **Namespace:** `ScrambleCoin.Domain.Enums`
 
-Determines the directions in which a piece may move.
+Determines the directions in which a piece may move and the movement behavior.
 
 | Value | Description |
 |-------|-------------|
 | `Orthogonal` | Up, down, left, right (cardinal directions only) |
 | `Diagonal` | Four diagonal directions only |
 | `AnyDirection` | Any of the eight directions (orthogonal or diagonal) |
+| `Charge` | Slides automatically in one orthogonal direction until blocked by obstacle, piece, fence, or board edge; player specifies direction only; collects coins along entire slide path |
 | `Jump` | Teleports directly to destination, ignoring obstacles and pieces along the path; only collects coins at the destination tile |
 
-**Note:** Jump uses Chebyshev distance (max of |Δrow|, |Δcol|) to determine if the destination is within range. See [Game Rules — Jump Movement](Game-Rules#jump-movement-issue-44) for complete details.
+**Note:** Jump uses Chebyshev distance (max of |Δrow|, |Δcol|) to determine if the destination is within range. Charge automatically computes the slide distance. See [Movement Types](Movement-Types) for complete details, and [Charge Movement](Charge-Movement) for Charge-specific rules.
 
 ---
 

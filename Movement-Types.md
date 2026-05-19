@@ -1,10 +1,10 @@
 # Movement Types Reference
 
-> **Last updated:** issue #44 — Jump movement (teleport to destination)
+> **Last updated:** issue #45 — Charge movement (slide until blocked)
 
 ## Overview
 
-A piece's `MovementType` determines the **directions** it may move and whether it moves step-by-step or by teleporting. All movement types (except Jump) move one tile at a time from the current position; pieces collect coins at every tile they pass through (or land on). Jump pieces, by contrast, teleport directly to their destination and collect coins only at the destination.
+A piece's `MovementType` determines the **directions** it may move and whether it moves step-by-step, by teleporting, or by sliding. Most movement types move one tile at a time from the current position; pieces collect coins at every tile they pass through (or land on). Jump pieces teleport directly to their destination and collect coins only at the destination. Charge pieces slide automatically in one direction until blocked, collecting coins along the path.
 
 This page is a quick reference for all movement types. For detailed rules about how movement works within the game engine, see [Game Rules](Game-Rules).
 
@@ -17,6 +17,7 @@ This page is a quick reference for all movement types. For detailed rules about 
 | **Orthogonal** | Step up, down, left, or right (cardinal directions) | List of orthogonal steps | Number of steps ≤ MaxDistance | Every step | Mickey (3), Stitch (3), Ralph (3), Oswald (varies) |
 | **Diagonal** | Step diagonally in 4 diagonal directions | List of diagonal steps | Number of steps ≤ MaxDistance | Every step | Minnie (3), Remy (2×2), Kristoff (1×3) |
 | **AnyDirection** | Step in any of 8 directions | List of any-direction steps | Number of steps ≤ MaxDistance | Every step | Donald (3), Scrooge (2), Cogsworth (1, then Orth 2), Lumiere (1, then Diag 2), Olaf (1×2) |
+| **Charge** | Slide in one orthogonal direction until hitting obstacle, piece, or board edge | Single direction tile | Automatic; up to 8 tiles | Every step along slide | Pumbaa, WALL•E |
 | **Jump** | Teleport directly to destination in given direction | Single destination position | Chebyshev distance ≤ MaxDistance | Destination only | Goofy (Any 3), Nala (Diag 2×2), Simba (Orth 2×2), EVE (Any 8), Daisy (Any 3), Scar (Any 4), Rafiki (Any 4) |
 
 ---
@@ -82,7 +83,37 @@ This page is a quick reference for all movement types. For detailed rules about 
 
 ---
 
-### Jump
+### Charge
+
+**Direction constraints:** Charge pieces may only move orthogonally (up, down, left, right). The player specifies only the direction by submitting a single adjacent tile; the engine automatically slides until blocked.
+
+**Segment model:** Each segment contains **exactly one position** — the direction tile (immediately adjacent in the chosen direction). The engine then computes the full slide distance.
+
+**Movement:** The piece slides from its current position in the specified direction until it encounters:
+- The board edge (rows 0–7, cols 0–7)
+- An obstacle (`Rock`, `Lake`)
+- A fence blocking the edge
+- Another piece
+
+The piece stops at the last passable tile before the blocking condition.
+
+**First tile blocked:** If the immediate next tile in the chosen direction is blocked, the piece **stays in place** and does not move. This counts as a valid move (move is consumed, path is empty).
+
+**Distance calculation:** Automatic and variable (1–8 tiles depending on blocking). The player does **not** choose the distance.
+
+**Validation:** The direction tile must be:
+- Orthogonally adjacent to current position
+- Not blocked (if blocked, piece stays in place but move is valid)
+
+**Coin collection:** Collected at **every tile** along the slide path, including the starting tile (if it has a coin) and the final position.
+
+**Examples:**
+- **Pumbaa:** Orthogonal Charge; destroys surrounding fences on stop (Issue #49)
+- **WALL•E:** Orthogonal Charge; pushes adjacent pieces on stop (Issue #49)
+
+For full details and examples, see [Charge Movement](Charge-Movement).
+
+---
 
 **Direction constraints:** Jump respects the base movement direction. If the piece has `MovementType.Jump + Orthogonal`, it may only jump horizontally or vertically. If `AnyDirection + Jump`, it may jump in any direction.
 
@@ -132,16 +163,17 @@ Each jump must satisfy all validation rules independently.
 
 ## Comparing Movement Types
 
-### Step-by-step vs. Jump
+### Step-by-step vs. Jump vs. Charge
 
-| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Jump |
-|--------|---------------------------------------------------|------|
-| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Teleport directly to destination in single move |
-| **Distance** | Manhattan or king-move distance per step | Chebyshev distance to destination |
-| **Path checking** | Every tile along path must be passable | Path is ignored; only destination is checked |
-| **Coin collection** | At every step | At destination only |
-| **Blocking** | Obstacles and pieces block movement | Obstacles and pieces do not block; path is ignored |
-| **Segment model** | List of steps | Single destination |
+| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Charge | Jump |
+|--------|---------------------------------------------------|--------|------|
+| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Slide automatically in one direction until blocked; player only chooses direction | Teleport directly to destination in single move |
+| **Distance** | Manhattan or king-move distance per step | Variable (1–8 tiles); automatic | Chebyshev distance to destination |
+| **Path checking** | Every tile along path must be passable | Slide tiles must be passable until blocked | Path is ignored; only destination is checked |
+| **Coin collection** | At every step | At every step along slide | At destination only |
+| **Blocking** | Obstacles and pieces block movement; player must move fewer tiles or change direction | Slide stops at obstacle, piece, or edge; first tile blocked = stays in place | Obstacles and pieces do not block; path is ignored |
+| **Segment model** | List of steps | Single direction tile | Single destination |
+| **Direction constraints** | Orthogonal, Diagonal, or AnyDirection | Orthogonal only | Orthogonal, Diagonal, or AnyDirection |
 
 ### Example: Compare Movement Types
 
@@ -165,6 +197,7 @@ Each jump must satisfy all validation rules independently.
 | **Orthogonal** | 6 | Cannot reach (3,3) diagonally; must move right 3, then down 3 separately |
 | **Diagonal** | 3 | Can move: (0,0) → (1,1) → (2,2) **BLOCKED by obstacle** ✗ |
 | **AnyDirection** | 3 | Can move: (0,0) → (1,1) → (2,2) **BLOCKED by obstacle** ✗ |
+| **Charge right** | Auto | Piece would slide: (0,0) → (0,1) → (0,2) [collects coin] → (0,3) → ... → (0,7) **stops at board edge** ✓ (not reaching destination) |
 | **AnyDirection + Jump** | 3 | Jump directly (0,0) → (3,3); obstacle at (2,2) is ignored; collect coin at (3,3) ✓ |
 
 ---
@@ -174,4 +207,5 @@ Each jump must satisfy all validation rules independently.
 - [Pieces](Pieces) — Piece structure, Lineup, EntryPointType
 - [Game Rules](Game-Rules) — Detailed movement validation, coin collection, segments
 - [Board and Tiles](Board-and-Tiles) — Obstacle types, passability rules
+- [Charge Movement](Charge-Movement) — Complete Charge movement guide
 
