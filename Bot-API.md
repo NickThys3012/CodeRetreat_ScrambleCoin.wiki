@@ -1,6 +1,6 @@
 # Bot API
 
-> **Last updated:** issue #40 — Movement REST endpoint — POST /api/games/{gameId}/move
+> **Last updated:** issue #40, #45 — Movement REST endpoint — POST /api/games/{gameId}/move · Charge movement example
 
 ## Overview
 
@@ -598,6 +598,17 @@ curl -s -X POST https://<host>/api/games/3fa85f64-.../move \
     "pieceId": "a1b2c3d4-...",
     "segments": [
       [{"row": 0, "col": 1}, {"row": 0, "col": 2}]
+    ]
+  }'
+
+# Move Pumbaa with Charge movement (slide east until blocked)
+curl -s -X POST https://<host>/api/games/3fa85f64-.../move \
+  -H "X-Bot-Token: f7e6d5c4-..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "pieceId": "a1b2c3d4-...",
+    "segments": [
+      [{"row": 0, "col": 1}]
     ]
   }'
 

@@ -16,15 +16,19 @@ Charge pieces collect coins at **every position along the path**, just like norm
 
 ### Direction Input
 
-When moving a Charge piece, the player submits **exactly one orthogonal direction** — encoded as a single adjacent tile (the immediate next tile in the chosen direction). The engine then resolves the full slide.
+When moving a Charge piece, the player submits **exactly one adjacent tile** (orthogonal or diagonal) representing the initial direction of the charge. The engine then resolves the full slide in that direction.
 
 **Example directions from position (3, 3):**
 - Up: `(2, 3)` — piece will slide north until blocked
 - Down: `(4, 3)` — piece will slide south until blocked
 - Left: `(3, 2)` — piece will slide west until blocked
 - Right: `(3, 4)` — piece will slide east until blocked
+- Up-left: `(2, 2)` — piece will slide northwest (diagonally) until blocked
+- Up-right: `(2, 4)` — piece will slide northeast (diagonally) until blocked
+- Down-left: `(4, 2)` — piece will slide southwest (diagonally) until blocked
+- Down-right: `(4, 4)` — piece will slide southeast (diagonally) until blocked
 
-Diagonal moves are **not allowed** and throw a `DomainException`.
+Both orthogonal and diagonal directions are supported.
 
 ### Slide Mechanics
 
@@ -56,16 +60,18 @@ Coin values:
 
 ## Pieces with Charge
 
-| Piece | Entry | Ability | Special |
-|-------|-------|---------|---------|
-| **Pumbaa** | Borders | Orthogonal Charge | Destroys surrounding fences on stop (Issue #49) |
-| **WALL•E** | Borders | Orthogonal Charge | Pushes adjacent pieces 1 tile away on stop (Issue #49) |
+| Piece | Entry | Movement Type | Special |
+|-------|-------|---|---------|
+| **Pumbaa** | Borders | Charge | Orthogonal constraint (piece-level); Destroys surrounding fences on stop (Issue #49) |
+| **WALL•E** | Borders | Charge | Orthogonal constraint (piece-level); Pushes adjacent pieces 1 tile away on stop (Issue #49) |
+
+> **Note:** While the Charge movement type itself supports any direction (orthogonal or diagonal), specific pieces may be constrained to certain directions. Pumbaa and WALL•E are both configured to charge only in orthogonal directions (up, down, left, right). Other Charge pieces may support diagonal or any-direction charging depending on their piece configuration.
 
 ---
 
 ## Movement Pattern
 
-- **Direction:** Orthogonal (up, down, left, right) only
+- **Direction:** Orthogonal or diagonal (8 possible directions) — depends on piece configuration
 - **Distance:** Up to 8 tiles (board width/height), automatically computed
 - **Segments:** Exactly 1 segment with 1 position (the direction tile)
 - **Blocking:** Stops before obstacles, fences, pieces, or board edge
@@ -128,10 +134,12 @@ The board is 8×8 (rows 0–7, cols 0–7). A Charge piece cannot slide past the
 | Condition | Message |
 |-----------|---------|
 | Segment count ≠ 1 | `"Charge movement requires exactly 1 direction position, but X were provided."` |
-| Direction not orthogonal | `"Charge direction from ... is not orthogonal (must move only horizontally or vertically)."` |
+| Direction not adjacent | `"Piece ...: first charge step from ... to ... is not adjacent."` |
+| Direction blocked by piece-level constraints | May throw if the piece's configuration restricts to specific directions (e.g., Pumbaa requires orthogonal) |
 
 ### Valid Scenarios
 
+- ✓ Slide in any direction (orthogonal or diagonal) — unless piece-level constraints apply
 - ✓ Slide to board edge
 - ✓ Stop before rock or lake
 - ✓ Stop before fence
@@ -225,13 +233,15 @@ The engine validates:
 
 ---
 
-### Test 6: Invalid Direction (Diagonal)
+### Test 6: Diagonal Charge (if supported by piece)
 
-**Setup:** Pumbaa at (2, 2)
+**Setup:** Place a Charge piece (with diagonal support) at (2, 2)
 
 **Action:** Move diagonally (direction tile `(1, 1)`)
 
-**Expected:** `DomainException` with message containing "not orthogonal"
+**Expected:** Piece slides diagonally until blocked; diagonal Charge is valid
+
+**Note:** Pumbaa and WALL•E are orthogonal-only pieces, so they would reject diagonal charges. Other Charge pieces may support diagonal or any-direction charging based on their configuration.
 
 ---
 

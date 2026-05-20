@@ -19,6 +19,7 @@ This page is a quick reference for all movement types. For detailed rules about 
 | **Orthogonal** | Step up, down, left, or right (cardinal directions) | List of orthogonal steps | Number of steps ≤ MaxDistance | Every step | Mickey (3), Stitch (3), Ralph (3), Oswald (varies) |
 | **Diagonal** | Step diagonally in 4 diagonal directions | List of diagonal steps | Number of steps ≤ MaxDistance | Every step | Minnie (3), Remy (2×2), Kristoff (1×3) |
 | **AnyDirection** | Step in any of 8 directions | List of any-direction steps | Number of steps ≤ MaxDistance | Every step | Donald (3), Scrooge (2), Cogsworth (1, then Orth 2), Lumiere (1, then Diag 2), Olaf (1×2) |
+| **Charge** | Slide in chosen direction until blocked by obstacle, fence, piece, or board edge | Single adjacent position (direction tile) | Automatic; determined by first blockage | Every step along slide | Pumbaa, WALL•E |
 | **Jump** | Teleport directly to destination in given direction | Single destination position | Chebyshev distance ≤ MaxDistance | Destination only | Goofy (Any 3), Nala (Diag 2×2), Simba (Orth 2×2), EVE (Any 8), Daisy (Any 3), Scar (Any 4), Rafiki (Any 4) |
 
 ---
@@ -82,6 +83,39 @@ This page is a quick reference for all movement types. For detailed rules about 
 - Cogsworth (Segment 1): AnyDirection, MaxDistance = 1, MovesPerTurn = 2
 - Lumiere (Segment 1): AnyDirection, MaxDistance = 1, MovesPerTurn = 2
 - Olaf (both segments): AnyDirection, MaxDistance = 1, MovesPerTurn = 2 (two independent single-step moves)
+
+---
+
+### Charge
+
+**Direction constraints:** The initial direction may be orthogonal or diagonal, depending on the piece's configuration. Pumbaa and WALL•E are orthogonal-only Charge pieces; other Charge pieces may support other directions.
+
+**Segment model:** Each segment contains **exactly one position** — the direction tile. This is an adjacent tile (orthogonally or diagonally adjacent) that indicates the direction the piece should slide. The piece continues sliding in that direction until blocked.
+
+**Distance calculation:** **Automatic** — determined by the first blockage encountered. The piece slides as far as possible until hitting:
+- An obstacle (Rock, Lake)
+- A fence
+- Another piece
+- The board edge
+
+**Validation:** The direction tile must:
+1. Be adjacent (orthogonally or diagonally) to the piece's current position
+2. Not be blocked by an obstacle, fence, or piece (if the first tile is blocked, the piece does not move)
+3. Match the piece's directional constraints (e.g., orthogonal-only for Pumbaa)
+
+**Path validation:** Each tile along the slide path is checked for passability. Movement stops before the first impassable or occupied tile.
+
+**Coin collection:** All coins along the entire slide path are collected, not just the destination. This is similar to step-based movement.
+
+**Examples:**
+- **Pumbaa:** Orthogonal Charge, MovesPerTurn = 1
+  - Can charge up, down, left, or right until blocked
+  - Collects all coins along the path
+- **WALL•E:** Orthogonal Charge, MovesPerTurn = 1
+  - Can charge up, down, left, or right until blocked
+  - Collects all coins along the path
+
+For detailed rules and examples, see [Charge Movement](Charge-Movement).
 
 ---
 
@@ -174,16 +208,17 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 
 ## Comparing Movement Types
 
-### Step-by-step vs. Jump
+### Step-by-step vs. Charge vs. Jump
 
-| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Jump |
-|--------|---------------------------------------------------|------|
-| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Teleport directly to destination in single move |
-| **Distance** | Manhattan or king-move distance per step | Chebyshev distance to destination |
-| **Path checking** | Every tile along path must be passable | Path is ignored; only destination is checked |
-| **Coin collection** | At every step | At destination only |
-| **Blocking** | Obstacles and pieces block movement | Obstacles and pieces do not block; path is ignored |
-| **Segment model** | List of steps | Single destination |
+| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Charge | Jump |
+|--------|---------------------------------------------------|--------|------|
+| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Slide in chosen direction until blocked; distance is automatic | Teleport directly to destination in single move |
+| **Distance** | Manhattan or king-move distance per step | Determined by first blockage | Chebyshev distance to destination |
+| **Path checking** | Every tile along path must be passable | Every tile along path must be passable | Path is ignored; only destination is checked |
+| **Coin collection** | At every step | At every step along slide | At destination only |
+| **Blocking** | Obstacles and pieces block movement | Obstacles and pieces determine where slide ends | Obstacles and pieces do not block; path is ignored |
+| **Segment model** | List of steps | Single direction tile | Single destination |
+| **Player input** | Choose both direction and number of steps | Choose only the direction (initial step) | Choose direction and destination |
 
 ### Example: Compare Movement Types
 
@@ -200,13 +235,14 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 7 . . . . . . . .
 ```
 
-**Scenario:** Move from S(0,0) to C(3,3)
+**Scenario:** Move from S(0,0) toward C(3,3)
 
 | Movement Type | MaxDistance | Result |
 |---------------|-------------|--------|
 | **Orthogonal** | 6 | Cannot reach (3,3) diagonally; must move right 3, then down 3 separately |
 | **Diagonal** | 3 | Can move: (0,0) → (1,1) → (2,2) **BLOCKED by obstacle** ✗ |
 | **AnyDirection** | 3 | Can move: (0,0) → (1,1) → (2,2) **BLOCKED by obstacle** ✗ |
+| **Charge (diagonal)** | N/A | Charge right: (0,0) → (0,1) → (0,2) → (0,3) → ... → (0,7) **board edge** ✓; collects coin at (0,2); does NOT reach (3,3) |
 | **AnyDirection + Jump** | 3 | Jump directly (0,0) → (3,3); obstacle at (2,2) is ignored; collect coin at (3,3) ✓ |
 
 ---
@@ -214,6 +250,7 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 ## Related Pages
 
 - [Pieces](Pieces) — Piece entity, MovementPatterns, EntryPointType, Lineup
+- [Charge Movement](Charge-Movement) — Detailed Charge mechanics, examples, API contract
 - [Piece Movement Multi-Step](Piece-Movement-Multi-Step) — Multi-step movement sequences with examples
 - [Game Rules](Game-Rules) — Detailed movement validation, coin collection, segments
 - [Board and Tiles](Board-and-Tiles) — Obstacle types, passability rules
