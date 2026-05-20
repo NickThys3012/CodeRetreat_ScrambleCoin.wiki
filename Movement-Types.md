@@ -1,6 +1,6 @@
 # Movement Types Reference
 
-> **Last updated:** issue #44, #48 — Jump movement (teleport to destination) · Multi-step movement sequences
+> **Last updated:** issue #44, #47, #48 — Jump movement (teleport to destination) · Elsa ice patches · Multi-step movement sequences
 
 ## Overview
 
@@ -22,6 +22,7 @@ This page is a quick reference for all movement types. For detailed rules about 
 | **Ethereal** | Pass through obstacles/pieces on intermediate tiles; must end on a free tile | List of any-direction steps | Number of steps ≤ MaxDistance | Every step (intermediate + destination) | Fairy Godmother (2), Ursula (2), Merlin (2) |
 | **Charge** | Slide in chosen direction until blocked by obstacle, fence, piece, or board edge | Single adjacent position (direction tile) | Automatic; determined by first blockage | Every step along slide | Pumbaa, WALL•E |
 | **Jump** | Teleport directly to destination in given direction | Single destination position | Chebyshev distance ≤ MaxDistance | Destination only | Goofy (Any 3), Nala (Diag 2×2), Simba (Orth 2×2), EVE (Any 8), Daisy (Any 3), Scar (Any 4), Rafiki (Any 4) |
+| **Ice Patches** (Elsa ability) | Non-Jump pieces slide 1 extra tile when landing on ice; Jump pieces unaffected | N/A | N/A | Sliding costs no move | Elsa (Orthogonal 4) — creates ice; all pieces interact with ice |
 
 ---
 
@@ -242,17 +243,18 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 
 ## Comparing Movement Types
 
-### Step-by-step vs. Ethereal vs. Charge vs. Jump
+### Step-by-step vs. Ethereal vs. Charge vs. Jump vs. Ice Patches
 
-| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Ethereal | Charge | Jump |
-|--------|---------------------------------------------------|----------|--------|------|
-| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Move 1 tile at a time, pass through obstacles/pieces; player chooses how many (≤ MaxDistance) | Slide in chosen direction until blocked; distance is automatic | Teleport directly to destination in single move |
-| **Distance** | Manhattan or king-move distance per step | Number of steps ≤ MaxDistance | Determined by first blockage | Chebyshev distance to destination |
-| **Path checking** | Every tile along path must be passable (no obstacle, no piece) | Intermediate tiles: obstacles/pieces are ignored; destination: must be free | Every tile along path must be passable | Path is ignored; only destination is checked |
-| **Coin collection** | At every step | At every step (intermediate + destination) | At every step along slide | At destination only |
-| **Blocking** | Obstacles and pieces block movement | Obstacles/pieces ignored on path; fences still block | Obstacles and pieces determine where slide ends | Obstacles and pieces do not block; path is ignored |
-| **Segment model** | List of steps | List of steps | Single direction tile | Single destination |
-| **Player input** | Choose both direction and number of steps | Choose both direction and number of steps | Choose only the direction (initial step) | Choose direction and destination |
+| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Ethereal | Charge | Jump | Ice Patches |
+|--------|---------------------------------------------------|----------|--------|------|-------------|
+| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Move 1 tile at a time, pass through obstacles/pieces; player chooses how many (≤ MaxDistance) | Slide in chosen direction until blocked; distance is automatic | Teleport directly to destination in single move | Non-Jump pieces slide 1 extra tile when landing on ice; automatic and free |
+| **Distance** | Manhattan or king-move distance per step | Number of steps ≤ MaxDistance | Determined by first blockage | Chebyshev distance to destination | Variable (0 if blocked, 1 if clear) |
+| **Path checking** | Every tile along path must be passable (no obstacle, no piece) | Intermediate tiles: obstacles/pieces are ignored; destination: must be free | Every tile along path must be passable | Path is ignored; only destination is checked | Checked only at slide target (blocking rules) |
+| **Coin collection** | At every step | At every step (intermediate + destination) | At every step along slide | At destination only | At slide destination (if coins present) |
+| **Blocking** | Obstacles and pieces block movement | Obstacles/pieces ignored on path; fences still block | Obstacles and pieces determine where slide ends | Obstacles and pieces do not block; path is ignored | Obstacles, pieces, fences, board edges block the slide |
+| **Segment model** | List of steps | List of steps | Single direction tile | Single destination | Triggered per-step (no segment) |
+| **Player input** | Choose both direction and number of steps | Choose both direction and number of steps | Choose only the direction (initial step) | Choose direction and destination | Automatic (no input) |
+| **Affected by** | N/A | N/A | N/A | N/A | All non-Jump pieces; Jump pieces immune |
 
 ### Example: Compare Movement Types
 
@@ -282,10 +284,54 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 
 ---
 
+## Ice Patches (Elsa Ability)
+
+**What is it?** When **Elsa** completes a move, she leaves **ice patches** on every intermediate tile she passed through (excluding her starting position and final destination). These patches act as a movement modifier: any non-Jump piece that lands on an ice patch automatically slides one additional tile in its direction of travel.
+
+**Who is affected?**
+- **All non-Jump pieces** (Orthogonal, Diagonal, AnyDirection, Charge, Ethereal): Automatically slide 1 extra tile
+- **Jump pieces** (Goofy, Nala, Simba, EVE, Daisy, Scar, Rafiki): Completely immune to ice; land exactly at destination
+
+**Key mechanics:**
+- Ice patches are **not obstacles** — pieces move onto them freely
+- Ice patches **persist for the entire game** and are never removed
+- Sliding is **automatic and free** — doesn't consume a move action
+- Sliding **collects coins** at the slide destination
+- Slide is **blocked by** board edges, fences, pieces, or obstacles; piece stays at ice patch if blocked
+
+**Examples:**
+```
+Elsa at (0,0) moves east 4 tiles to (0,4)
+Path: (0,0) → (0,1) → (0,2) → (0,3) → (0,4)
+Ice placed at: (0,1), (0,2), (0,3) [NOT at start or end]
+
+Later: Mickey at (0,5) moves west 3 tiles toward (0,2)
+Path: (0,5) → (0,4) → (0,3)
+Landing on ice at (0,3):
+  Previous position: (0,4) [direction = west]
+  Slide target: (0,2) [one tile further west]
+  Result: Mickey ends at (0,2) instead of (0,3)
+
+But: Goofy (Jump) at (3,3) teleports to (0,3)
+  No sliding occurs (Jump pieces unaffected)
+  Goofy lands exactly at (0,3)
+```
+
+**Strategy considerations:**
+- Place ice on high-traffic routes to disrupt opponent movements
+- Use Jump pieces to counter ice-laden zones
+- Slides extend pieces beyond their intended target — plan accordingly
+
+For detailed rules, examples, and strategy tips, see [[Piece-Movement-Elsa]].
+
+---
+
 ## Related Pages
 
 - [Pieces](Pieces) — Piece entity, MovementPatterns, EntryPointType, Lineup
 - [Charge Movement](Charge-Movement) — Detailed Charge mechanics, examples, API contract
 - [Piece Movement Multi-Step](Piece-Movement-Multi-Step) — Multi-step movement sequences with examples
+- [Piece Movement — Elsa](Piece-Movement-Elsa) — Elsa ice patch ability, strategy guide, detailed examples
+- [Ice Patch Mechanics (Technical)](Ice-Patch-Mechanics) — Implementation details for code reviewers
 - [Game Rules](Game-Rules) — Detailed movement validation, coin collection, segments
 - [Board and Tiles](Board-and-Tiles) — Obstacle types, passability rules
