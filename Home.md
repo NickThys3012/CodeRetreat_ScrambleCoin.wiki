@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #46, #47, #48, #49 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #46, #47, #48, #49, #50 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities
 
 ## Overview
 
@@ -32,6 +32,18 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [On-Stop Ability — Push Pieces](On-Stop-Ability-PushPieces) | Push Pieces: WALL•E, Sulley, Rafiki — push mechanics, blockage handling, team interactions |
 | [On-Stop Ability — Scar & Daisy](On-Stop-Ability-Scar-Daisy) | Thieves: Scar removes opponent pieces on landing; Daisy swaps positions & steals coins |
 | [On-Stop Ability — Stitch](On-Stop-Ability-Stitch) | Stitch: Path Destroyer — passes through & destroys fences along orthogonal movement path |
+| [Piece Movement — Passive Abilities](Piece-Movement-Passive-Abilities) | Overview: 11 passive ability pieces (Scrooge, Flynn, Moana, Jafar, Merlin, Rapunzel, Cinderella, Forky, Fairy Godmother, Ursula, Mike Wazowski); turn-start, turn-end, and post-move triggers |
+| [Scrooge Passive Ability](Scrooge-Passive-Ability) | Scrooge: Coin Generator — +1 coin at end of each turn per Scrooge on board |
+| [Flynn Passive Ability](Flynn-Passive-Ability) | Flynn: Coin Trail — leaves silver coin on previous tile after moving |
+| [Moana Passive Ability](Moana-Passive-Ability) | Moana: Growth (MaxDistance) — +1 movement range per turn starting turn 2 |
+| [Jafar Passive Ability](Jafar-Passive-Ability) | Jafar: Growth (MovesPerTurn) — +1 extra move per turn starting turn 2 |
+| [Merlin Passive Ability](Merlin-Passive-Ability) | Merlin: Coin Converter — converts nearest silver coin (≤2 tiles) to gold |
+| [Rapunzel Passive Ability](Rapunzel-Passive-Ability) | Rapunzel: Coin Collector — collects up to 3 coins from orthogonally adjacent tiles |
+| [Cinderella Passive Ability](Cinderella-Passive-Ability) | Cinderella: Auto-Remove — auto-removed at start of turn 5 |
+| [Forky Passive Ability](Forky-Passive-Ability) | Forky: Auto-Remove — auto-removed after first move |
+| [Fairy Godmother Passive Ability](Fairy-Godmother-Passive-Ability) | Fairy Godmother: Ally Buff — grants +1 move to adjacent allies this turn only |
+| [Ursula Passive Ability](Ursula-Passive-Ability) | Ursula: Opponent Debuff — grants −1 move to adjacent opponents this turn only |
+| [Mike Wazowski Passive Ability](Mike-Wazowski-Passive-Ability) | Mike Wazowski: Coin Buff — grants random adjacent ally +1 coin on next collection |
 | [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow, `MoveAllPieces`, `MoveAllPiecesCommand` |
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |
