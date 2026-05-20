@@ -6,7 +6,7 @@
 
 A piece's `MovementType` determines the **directions** it may move and whether it moves step-by-step or by teleporting. All movement types (except Jump) move one tile at a time from the current position; pieces collect coins at every tile they pass through (or land on). Jump pieces, by contrast, teleport directly to their destination and collect coins only at the destination.
 
-For multi-step pieces (e.g., Cogsworth, Remy), each segment has its own movement type defined in a `MovementPattern`. See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for details.
+For multi-step pieces (e.g., Cogsworth, Remy), each segment has its own movement type constraint via `Piece.SegmentMovementTypes` and per-segment distance via `Piece.SegmentMaxDistances`. See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for details.
 
 This page is a quick reference for all movement types. For detailed rules about how movement works within the game engine, see [Game Rules](Game-Rules).
 

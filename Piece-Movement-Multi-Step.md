@@ -1,415 +1,311 @@
-# Multi-Step Movement (Segmented Sequences)
+# Multi-Step Movement Sequences
 
 > **Last updated:** issue #48 — Multi-step movement sequences for Cogsworth, Lumiere, Remy, Anna, Olaf, Kristoff
 
 ## Overview
 
-Multi-step movement allows certain pieces to perform **multiple sequential move actions in a single turn**, with **distinct movement constraints for each segment**. Unlike typical pieces that move once per turn, multi-step pieces must use all movement segments — partial use is not allowed.
+Six Disney pieces have **compound movement sequences** where each turn consists of **multiple independent movement steps**, each with its own movement type and distance constraint.
 
-Multi-step movement enables more complex, strategic positioning. For example, a piece might move diagonally first to navigate around obstacles, then orthogonally to reach coins in a specific area.
+When a multi-step piece is selected, the bot **submits all segments in a single move request**. Each segment is validated independently against its per-segment movement type and distance constraints.
 
----
-
-## Architecture
-
-### Core Components
-
-#### `MovementPattern` Value Object
-
-**Namespace:** `ScrambleCoin.Domain.ValueObjects`
-
-Represents the movement constraints for a single segment of a multi-step sequence.
-
-| Member | Type | Description |
-|--------|------|-------------|
-| `MovementType` | `MovementType` | The allowed directions for this segment (Orthogonal, Diagonal, or AnyDirection) |
-| `MaxDistance` | `int` | Maximum tiles this segment may cover (≥ 1) |
-| `MovementPattern(MovementType, int maxDistance)` | constructor | Creates a pattern; throws `DomainException` if `maxDistance < 1` |
-| `Equals(object?)` | `bool` | Equality based on both `MovementType` and `MaxDistance` |
-| `GetHashCode()` | `int` | Hash code for use in collections |
-
-**Example:**
-```csharp
-// First segment: any direction, up to 1 tile
-var segment1 = new MovementPattern(MovementType.AnyDirection, maxDistance: 1);
-
-// Second segment: orthogonal only, up to 2 tiles
-var segment2 = new MovementPattern(MovementType.Orthogonal, maxDistance: 2);
-```
-
-#### Updated `Piece` Entity
-
-**Namespace:** `ScrambleCoin.Domain.Entities`
-
-The `Piece` class now includes multi-step support while maintaining **full backward compatibility** with single-move pieces.
-
-| Member | Type | Description |
-|--------|------|-------------|
-| `MovementPatterns` | `IReadOnlyList<MovementPattern>` | Per-segment movement constraints. Count equals `MovesPerTurn`. For single-move pieces, contains one default pattern. |
-| `Piece(…, IReadOnlyList<MovementPattern>? movementPatterns = null)` | constructor | New optional parameter; if `null`, generates default patterns matching the piece's base `MovementType` and `MaxDistance` |
-
-**Key invariant:** `MovementPatterns.Count == MovesPerTurn`
-
-**Backward compatibility:** Single-move pieces (e.g., Mickey, Minnie) automatically generate a default pattern that matches their base movement type and max distance:
-
-```csharp
-// For Mickey (Orthogonal, MaxDistance: 3, MovesPerTurn: 1)
-// Automatically generates: [new MovementPattern(MovementType.Orthogonal, 3)]
-
-var mickey = PieceFactory.Create("Mickey", playerId);
-// mickey.MovementPatterns.Count == 1
-// mickey.MovementPatterns[0].MovementType == MovementType.Orthogonal
-// mickey.MovementPatterns[0].MaxDistance == 3
-```
-
----
-
-## Movement Pattern Types
-
-### Orthogonal
-
-Segments marked as `Orthogonal` allow movement **horizontally (left/right) or vertically (up/down) only**. Each step must be adjacent in one of the four cardinal directions (up, down, left, right).
-
-**Example:** A piece starting at (3,3) with `Orthogonal MaxDistance 2` can reach any position 1–2 orthogonal steps away: (3,5), (1,3), (4,3), etc.
-
-### Diagonal
-
-Segments marked as `Diagonal` allow movement in **diagonal directions only**. Each step must be adjacent diagonally (northwest, northeast, southwest, southeast).
-
-**Example:** A piece starting at (3,3) with `Diagonal MaxDistance 2` can reach (5,1), (1,5), (5,5), (1,1), etc. (positions 1–2 diagonal steps away).
-
-### AnyDirection
-
-Segments marked as `AnyDirection` allow movement in **any of the 8 directions** (orthogonal or diagonal). Each step must be adjacent to the previous position in any direction.
-
-**Example:** A piece starting at (3,3) with `AnyDirection MaxDistance 2` can reach (3,5), (5,4), (4,2), etc. (any position 1–2 steps away in any direction).
+**Key difference from single-move pieces:**
+- Single-move pieces: One action per turn using one movement type (e.g., Mickey moves orthogonally up to 3 tiles)
+- Multi-step pieces: Two or three actions per turn, each using a potentially different movement type (e.g., Cogsworth: move any direction 1, then orthogonal up to 2)
 
 ---
 
 ## The 6 Multi-Step Pieces
 
-Each multi-step piece is registered in `PieceFactory` with predefined segment patterns. All multi-step pieces enter from **`Borders`** (the edge tiles of the board).
+| Piece | Entry | Segments | Per-Segment Movement | Total Distance |
+|-------|-------|----------|----------------------|---|
+| **Cogsworth** | Borders | 2 | Any(1) → Ortho(2) | Up to 3 |
+| **Lumiere** | Borders | 2 | Any(1) → Diag(2) | Up to 3 |
+| **Remy** | Borders | 2 | Diag(2) → Diag(2) | Up to 4 |
+| **Anna** | Borders | 3 | Ortho(1) × 3 | Exactly 3 |
+| **Olaf** | Anywhere | 2 | Any(1) × 2 | Exactly 2 |
+| **Kristoff** | Borders | 3 | Diag(1) × 3 | Exactly 3 |
 
-### Cogsworth
-
-| Property | Value |
-|----------|-------|
-| **Entry Point** | Borders |
-| **Segments** | 2 |
-| **Segment 1** | AnyDirection, max 1 tile |
-| **Segment 2** | Orthogonal, max 2 tiles |
-| **Total moves** | AnyDirection 1 tile, then Orthogonal 1–2 tiles |
-
-**Strategic use:** Move in any direction to navigate around pieces/obstacles, then move orthogonally to target coins in a corridor or along a wall.
-
-**Example sequence:**
-```
-Starting position: (3,3)
-Segment 1 (AnyDirection 1): Move to (3,4)
-Segment 2 (Orthogonal 2): Move from (3,4) to (5,4)
-Final position: (5,4)
-```
+**Note:** Anna and Kristoff **must use all segments**; partial sequences are rejected.
 
 ---
 
-### Lumiere
+## Implementation Model
 
-| Property | Value |
-|----------|-------|
-| **Entry Point** | Borders |
-| **Segments** | 2 |
-| **Segment 1** | AnyDirection, max 1 tile |
-| **Segment 2** | Diagonal, max 2 tiles |
-| **Total moves** | AnyDirection 1 tile, then Diagonal 1–2 tiles |
+### Piece Class Properties
 
-**Strategic use:** Move in any direction once, then move diagonally to corner coins or navigate diagonal paths.
-
-**Example sequence:**
-```
-Starting position: (2,2)
-Segment 1 (AnyDirection 1): Move to (2,3)
-Segment 2 (Diagonal 2): Move from (2,3) to (4,5)
-Final position: (4,5)
-```
-
----
-
-### Remy
-
-| Property | Value |
-|----------|-------|
-| **Entry Point** | Borders |
-| **Segments** | 2 |
-| **Segment 1** | Diagonal, max 2 tiles |
-| **Segment 2** | Diagonal, max 2 tiles |
-| **Total moves** | Diagonal 1–2 tiles, then Diagonal 1–2 tiles |
-
-**Strategic use:** Two independent diagonal moves (no directional restriction between them). Powerful for collecting coins scattered on diagonals.
-
-**Example sequence:**
-```
-Starting position: (0,0)
-Segment 1 (Diagonal 2): Move to (2,2)
-Segment 2 (Diagonal 2): Move from (2,2) to (4,4)
-Final position: (4,4)
-
-Alternative:
-Segment 1 (Diagonal 2): Move to (2,2)
-Segment 2 (Diagonal 1): Move from (2,2) to (3,1) [different diagonal direction]
-Final position: (3,1)
-```
-
----
-
-### Anna
-
-| Property | Value |
-|----------|-------|
-| **Entry Point** | Borders |
-| **Segments** | 3 |
-| **Segment 1** | Orthogonal, max 1 tile |
-| **Segment 2** | Orthogonal, max 1 tile |
-| **Segment 3** | Orthogonal, max 1 tile |
-| **Total moves** | Orthogonal 1 tile × 3 (all 3 must be used) |
-
-**Strategic use:** Highly directional control — perfect for following corridors of coins or navigating tight spaces. Must use all 3 moves (cannot stop early).
-
-**Example sequence:**
-```
-Starting position: (0,3)
-Segment 1 (Orthogonal 1): Move right to (0,4)
-Segment 2 (Orthogonal 1): Move right to (0,5)
-Segment 3 (Orthogonal 1): Move right to (0,6)
-Final position: (0,6) — moved 3 tiles orthogonally
-```
-
----
-
-### Olaf
-
-| Property | Value |
-|----------|-------|
-| **Entry Point** | Borders |
-| **Segments** | 2 |
-| **Segment 1** | AnyDirection, max 1 tile |
-| **Segment 2** | AnyDirection, max 1 tile |
-| **Total moves** | AnyDirection 1 tile × 2 (both must be used) |
-
-**Strategic use:** Two independent single-tile moves in any direction. Flexible positioning but with limited range.
-
-**Example sequence:**
-```
-Starting position: (4,4)
-Segment 1 (AnyDirection 1): Move diagonally to (5,5)
-Segment 2 (AnyDirection 1): Move orthogonally to (5,6)
-Final position: (5,6)
-```
-
----
-
-### Kristoff
-
-| Property | Value |
-|----------|-------|
-| **Entry Point** | Borders |
-| **Segments** | 3 |
-| **Segment 1** | Diagonal, max 1 tile |
-| **Segment 2** | Diagonal, max 1 tile |
-| **Segment 3** | Diagonal, max 1 tile |
-| **Total moves** | Diagonal 1 tile × 3 (all 3 must be used) |
-
-**Strategic use:** Three independent diagonal moves. Excellent for collecting coins on a diagonal grid pattern.
-
-**Example sequence:**
-```
-Starting position: (0,0)
-Segment 1 (Diagonal 1): Move to (1,1)
-Segment 2 (Diagonal 1): Move from (1,1) to (0,2) [reverse diagonal]
-Segment 3 (Diagonal 1): Move from (0,2) to (1,3)
-Final position: (1,3)
-```
-
----
-
-## Game Rules
-
-### Movement Submission
-
-When moving a multi-step piece, the player **submits all segment destinations in a single action**. The move is atomic:
-- If **all segments are valid**, the move succeeds and the piece ends at its final position.
-- If **any segment is invalid**, the **entire sequence is rejected** — the piece does not move.
-
-### Segment Validation
-
-Each segment is validated independently against its defined `MovementPattern`:
-
-1. **Movement type constraint:** The segment path must respect the movement type (Orthogonal, Diagonal, or AnyDirection).
-2. **Distance constraint:** The segment path must be ≤ the segment's `MaxDistance`.
-3. **Passability:** Each tile along the path must be passable (no obstacles or opponent pieces blocking it).
-
-### Mandatory Use of All Segments
-
-A multi-step piece **must use all of its movement segments**. Partial moves are not allowed:
-- For Anna (3 orthogonal 1-tile moves): Player must move 3 tiles orthogonally, not fewer.
-- For Cogsworth (any 1, then orth 2): Player must provide both segments; cannot move only the first segment.
-
-### Coin Collection
-
-**Note:** Coin collection details for multi-step movement are pending implementation (see [Related Issues](#related-issues)).
-
-Currently, single-move pieces collect coins at every tile along their path (for step-by-step movement types). Coins collected by multi-step pieces in each segment will follow the same rule once the collection logic is integrated.
-
-### Final Position Constraint
-
-The piece's final position (after all segments) must be:
-- **Free** (no opponent pieces occupying it)
-- **Not covered by an obstacle** (unless the piece has the Ethereal ability — separate feature)
-
----
-
-## Code Locations
-
-| File | Location | Purpose |
-|------|----------|---------|
-| `MovementPattern.cs` | `ScrambleCoin.Domain/ValueObjects/` | Defines the per-segment movement constraint value object |
-| `Piece.cs` | `ScrambleCoin.Domain/Entities/` | Updated to include `MovementPatterns` property and backward-compatible constructor |
-| `PieceFactory.cs` | `ScrambleCoin.Domain/Factories/` | Registers all 6 multi-step pieces with their segment patterns |
-| `MultiStepMovementTests.cs` | `ScrambleCoin.Domain.Tests/` | 33 unit tests covering piece creation, pattern validation, and backward compatibility |
-
----
-
-## Implementation Details
-
-### Backward Compatibility
-
-Single-move pieces (Mickey, Minnie, Donald, Goofy, Scrooge) require **no changes** to existing code. When created, they automatically generate a default `MovementPattern` that matches their base type:
+The `Piece` entity stores per-segment movement constraints:
 
 ```csharp
-// Single-move pieces auto-generate patterns
-var mickey = PieceFactory.Create("Mickey", playerId);
-// MovesPerTurn = 1, so MovementPatterns.Count = 1
-// MovementPatterns[0] = new MovementPattern(MovementType.Orthogonal, maxDistance: 3)
+public class Piece
+{
+    // Primary (fallback) movement properties
+    public MovementType MovementType { get; }      // Fallback for single-move pieces
+    public int MaxDistance { get; }                // Fallback for single-move pieces
+    public int MovesPerTurn { get; }               // Number of segments required
+    
+    // Per-segment movement constraints
+    public IReadOnlyList<MovementType>? SegmentMovementTypes { get; }
+    public IReadOnlyList<int>? SegmentMaxDistances { get; }
+    
+    // Accessor methods (return per-segment value or fallback to primary)
+    public MovementType GetSegmentMovementType(int segmentIndex) { ... }
+    public int GetSegmentMaxDistance(int segmentIndex) { ... }
+}
 ```
 
-### Custom Pattern Creation
+**Backward Compatibility:**
+- Single-move pieces (Mickey, Minnie, etc.) have `SegmentMovementTypes = null` and `SegmentMaxDistances = null`
+- When accessors are called, they fall back to `MovementType` and `MaxDistance`
+- No changes needed to single-move piece code
 
-Multi-step pieces are registered in `PieceFactory` with explicit patterns:
+### PieceFactory Registration
+
+All 6 multi-step pieces are registered in `PieceFactory.cs`:
 
 ```csharp
 ["Cogsworth"] = new(
-    EntryPointType.Borders,
-    MovementType.AnyDirection,        // Base type (for display/fallback)
-    MaxDistance: 2,                   // Base distance (for display/fallback)
+    EntryPointType.Borders, 
+    MovementType.AnyDirection, MaxDistance: 1, 
     MovesPerTurn: 2,
-    new[] { 
-        new MovementPattern(MovementType.AnyDirection, 1), 
-        new MovementPattern(MovementType.Orthogonal, 2) 
-    })
+    SegmentTypes: new[] { MovementType.AnyDirection, MovementType.Orthogonal }, 
+    SegmentMaxDistances: new[] { 1, 2 }),
+
+["Anna"] = new(
+    EntryPointType.Borders, 
+    MovementType.Orthogonal, MaxDistance: 1, 
+    MovesPerTurn: 3,
+    SegmentTypes: new[] { MovementType.Orthogonal, MovementType.Orthogonal, MovementType.Orthogonal }, 
+    SegmentMaxDistances: new[] { 1, 1, 1 }),
 ```
 
-### Pattern Count Validation
+---
 
-The `Piece` constructor validates that `MovementPatterns.Count == MovesPerTurn`:
+## Movement Rules
 
-```csharp
-if (patterns.Count != movesPerTurn)
-    throw new DomainException($"MovementPatterns count ({patterns.Count}) must match MovesPerTurn ({movesPerTurn}).");
+### Segment Submission
+
+When moving a multi-step piece, the bot submits **all segments in a single API request**:
+
+```json
+POST /api/games/{gameId}/move
+
+{
+  "gameId": "550e8400-e29b-41d4-a716-446655440000",
+  "pieceId": "550e8400-e29b-41d4-a716-446655440001",
+  "segments": [
+    [
+      { "row": 2, "col": 3 },    // Segment 1 destination (1 tile, Any direction)
+      { "row": 0, "col": 3 }     // Segment 2 destination (2 tiles, Orthogonal)
+    ]
+  ]
+}
 ```
+
+**How it works:**
+1. Segment 1 starts from the piece's current position (2,2)
+2. Segment 2 starts from where Segment 1 ended (2,3)
+3. All segments must be provided in order (cannot skip)
+
+### Per-Segment Movement Types
+
+Each piece has **different movement type requirements per segment**:
+
+**Cogsworth (Segment 1: Any, Segment 2: Orthogonal):**
+- Segment 1: Any direction ≤ 1 tile (↑↓←→↖↗↙↘)
+- Segment 2: Orthogonal ≤ 2 tiles (↑↓←→)
+
+**Lumiere (Segment 1: Any, Segment 2: Diagonal):**
+- Segment 1: Any direction ≤ 1 tile (↑↓←→↖↗↙↘)
+- Segment 2: Diagonal ≤ 2 tiles (↖↗↙↘)
+
+**Remy (Segment 1: Diagonal, Segment 2: Diagonal):**
+- Segment 1: Diagonal ≤ 2 tiles (↖↗↙↘)
+- Segment 2: Diagonal ≤ 2 tiles (↖↗↙↘)
+
+**Anna (Segment 1-3: Orthogonal — REQUIRED):**
+- All 3 segments: Orthogonal ≤ 1 tile (↑↓←→)
+- **MUST submit all 3 segments** (incomplete sequences rejected)
+
+**Olaf (Segment 1-2: Any Direction):**
+- Segment 1: Any direction ≤ 1 tile (↑↓←→↖↗↙↘)
+- Segment 2: Any direction ≤ 1 tile (↑↓←→↖↗↙↘)
+
+**Kristoff (Segment 1-3: Diagonal — REQUIRED):**
+- All 3 segments: Diagonal ≤ 1 tile (↖↗↙↘)
+- **MUST submit all 3 segments** (incomplete sequences rejected)
+
+### Validation & Error Handling
+
+**Valid Submission:**
+- ✅ All segments provided in correct order
+- ✅ Each segment matches its per-segment movement type
+- ✅ Each segment respects its maximum distance
+- ✅ For Anna & Kristoff: all required segments submitted
+
+**Invalid Submissions (REJECTED):**
+
+1. **Wrong Movement Type:**
+   ```
+   Cogsworth Segment 2 is Diagonal when Orthogonal required
+   Error: "Segment 1 must be Orthogonal"
+   ```
+
+2. **Distance Exceeded:**
+   ```
+   Cogsworth Segment 1 moves 2 tiles when max is 1
+   Error: "Segment 0 exceeds max distance of 1"
+   ```
+
+3. **Incomplete Sequence:**
+   ```
+   Anna submitted with only 2 of 3 segments
+   Error: "Piece Anna requires exactly 3 segment(s), but 2 were provided."
+   ```
+
+4. **Blocked Path:**
+   ```
+   Any segment blocked by obstacle or opponent piece
+   Error: "Piece cannot move to [row, col]: blocked"
+   ```
 
 ---
 
 ## Examples
 
-### Example 1: Valid Cogsworth Move
+### Example 1: Valid Cogsworth Sequence
 
+**Initial position:** (2, 2)
+
+**Move submitted:**
 ```
-Starting position: (3, 4) with segments
-[AnyDirection 1, Orthogonal 2]
-
-Submitted move:
-- Segment 1: (3, 4) → (4, 4)  [AnyDirection, distance 1] ✓
-- Segment 2: (4, 4) → (6, 4)  [Orthogonal, distance 2] ✓
-
-Result: Move accepted. Piece at (6, 4).
-```
-
-### Example 2: Invalid Cogsworth Move (Wrong Type)
-
-```
-Starting position: (3, 4) with segments
-[AnyDirection 1, Orthogonal 2]
-
-Submitted move:
-- Segment 1: (3, 4) → (4, 5)  [AnyDirection, distance √2] ✓
-- Segment 2: (4, 5) → (6, 7)  [Diagonal, distance √2] ✗
-
-Result: Move rejected. Segment 2 violates Orthogonal constraint.
-         Piece remains at (3, 4).
+Segments: [
+  [(2,3)],        // Segment 1: Any direction 1 tile east
+  [(0,3), (1,3)]  // Segment 2: Orthogonal 2 tiles north
+]
 ```
 
-### Example 3: Invalid Anna Move (Partial Use)
+**Validation:**
+- Segment 1: (2,2)→(2,3) = 1 east ✓ AnyDirection ≤ 1
+- Segment 2: (2,3)→(0,3) = 2 north ✓ Orthogonal ≤ 2
 
-```
-Starting position: (0, 3) with segments
-[Orthogonal 1, Orthogonal 1, Orthogonal 1]
-
-Submitted move:
-- Segment 1: (0, 3) → (0, 4)  [Orthogonal 1] ✓
-- Segment 2: (0, 4) → (0, 5)  [Orthogonal 1] ✓
-- Segment 3: (empty or skipped)
-
-Result: Move rejected. Anna must use all 3 segments.
-         Piece remains at (0, 3).
-```
-
-### Example 4: Building Multi-Step Pieces Manually
-
-```csharp
-var playerId = Guid.NewGuid();
-
-// Create a custom 2-move piece: Diagonal 1, then Orthogonal 2
-var patterns = new[] {
-    new MovementPattern(MovementType.Diagonal, 1),
-    new MovementPattern(MovementType.Orthogonal, 2)
-};
-
-var customPiece = new Piece(
-    name:              "Custom",
-    playerId:          playerId,
-    entryPointType:    EntryPointType.Borders,
-    movementType:      MovementType.Diagonal,  // Base type
-    maxDistance:       2,                      // Base distance
-    movesPerTurn:      2,
-    movementPatterns:  patterns);
-
-Console.WriteLine(customPiece.MovesPerTurn);         // 2
-Console.WriteLine(customPiece.MovementPatterns[0].MovementType);  // Diagonal
-Console.WriteLine(customPiece.MovementPatterns[1].MovementType);  // Orthogonal
-```
+**Result:** ✅ Move succeeds, Cogsworth at (0, 3)
 
 ---
 
-## Related Issues
+### Example 2: Invalid Cogsworth (Wrong Type)
 
-- **Issue #45 (Charge Movement):** Special movement ability triggered by adjacent coins. Some pieces may combine multi-step movement with charge-like behavior.
-- **Issue #46 (Ethereal Movement):** Ability to pass through obstacles. Multi-step pieces may gain this ability for specific segments.
-- **Issue #47 (Ice Patches):** Obstacles that affect movement rules. Multi-step segment validation must consider ice patch interactions.
-- **Issue #49 (On-Stop Abilities):** Special effects triggered when a piece stops at certain tiles. Multi-step pieces may have abilities triggered at intermediate or final positions.
+**Initial position:** (2, 2)
+
+**Move attempted:**
+```
+Segments: [
+  [(2,3)],        // Segment 1: OK
+  [(3,4)]         // Segment 2: Diagonal, but must be Orthogonal ✗
+]
+```
+
+**Validation:**
+- Segment 1: (2,2)→(2,3) = 1 tile ✓ AnyDirection ≤ 1
+- Segment 2: (2,3)→(3,4) = diagonal ✗ Invalid (Orthogonal required)
+
+**Result:** ❌ Move rejected, error: "Segment 1 must be Orthogonal"
 
 ---
 
-## Future Work
+### Example 3: Valid Anna (All 3 Required)
 
-- **Segment-wise coin collection logic:** Implement collection for coins encountered at each segment (currently planned for separate PR).
-- **Game.MovePiece validation:** Extend game engine to validate each segment against its `MovementPattern` independently.
-- **Movement UI:** Display segment paths separately during move preview for clarity.
-- **Extended multi-step pieces:** Design additional pieces with 4+ segments (currently limited to 2–3 segments).
+**Initial position:** (4, 4)
+
+**Move submitted:**
+```
+Segments: [
+  [(3,4)],        // Segment 1: Orthogonal 1 north
+  [(2,4)],        // Segment 2: Orthogonal 1 north
+  [(1,4)]         // Segment 3: Orthogonal 1 north
+]
+```
+
+**Validation:**
+- All 3 segments submitted ✓
+- All segments are Orthogonal 1 tile ✓
+
+**Result:** ✅ Move succeeds, Anna at (1, 4)
+
+---
+
+### Example 4: Invalid Anna (Incomplete)
+
+**Initial position:** (4, 4)
+
+**Move attempted:**
+```
+Segments: [
+  [(3,4)],        // Segment 1: OK
+  [(2,4)]         // Segment 2: OK
+  // Missing segment 3!
+]
+```
+
+**Validation:**
+- Only 2 segments provided, but Anna requires 3 ✗
+
+**Result:** ❌ Move rejected, error: "Piece Anna requires exactly 3 segment(s), but 2 were provided."
+
+---
+
+## Strategy Tips
+
+1. **Cogsworth:** Flexible first move (any direction) → precise second move (orthogonal for corridors)
+2. **Lumiere:** Flexible first move → diagonal combo for corner positions
+3. **Remy:** Chain diagonal moves for maximum diagonal flexibility
+4. **Anna:** Three small orthogonal steps — good for cautious advancement and corridor traversal
+5. **Olaf:** Flexible any-direction steps; useful for scattered positioning
+6. **Kristoff:** Pure diagonal specialist; excellent for diagonal grid patterns and corner control
+
+---
+
+## Interactions with Other Features
+
+✅ **Multi-step + Ice Patches:** Slides apply after each segment; subsequent segments continue from slide position  
+✅ **Multi-step + Coins:** Coins collected at each tile in each segment  
+✅ **Multi-step + Obstacles:** Each segment validates passability independently  
+✅ **Multi-step + Board Edge:** Each segment respects board boundaries
+
+---
+
+## Code Locations
+
+| File | Purpose |
+|------|---------|
+| `Piece.cs` | SegmentMovementTypes, SegmentMaxDistances properties and accessor methods |
+| `PieceFactory.cs` | Registers all 6 multi-step pieces with their segment constraints |
+| `Game.cs:MovePiece()` | Per-segment validation (lines 748–770) |
+| Tests | MultiStepMovementTests.cs (domain unit tests), MultiStepMovementIntegrationTests.cs (application tests) |
+
+---
+
+## FAQ
+
+**Q: Can I submit segments one at a time?**  
+A: No! All segments must be submitted in a single request. The API validates the complete sequence atomically.
+
+**Q: What if segment 2 is blocked?**  
+A: The entire move is rejected. The piece does not move at all (atomic operation).
+
+**Q: Must Anna/Kristoff use all segments?**  
+A: Yes! Submitting fewer segments is an error. All required segments must be submitted.
+
+**Q: Can I move off the board?**  
+A: No. Any segment that would move the piece off the board is rejected.
+
+**Q: What if a segment lands on an ice patch?**  
+A: The piece slides one extra tile as part of that segment. The next segment continues from the slid position.
 
 ---
 
 ## Related Pages
 
-- [Pieces](Pieces) — Piece entity, EntryPointType, Lineup
-- [Movement Types](Movement-Types) — Detailed reference for Orthogonal, Diagonal, AnyDirection, Jump
-- [Game Rules](Game-Rules) — Movement validation, coin collection, turn sequence
-- [Domain Model](Domain-Model) — Value objects and entities in the domain layer
+- [Pieces](Pieces) — Piece entity and Lineup
+- [Movement Types](Movement-Types) — Detailed reference for Orthogonal, Diagonal, AnyDirection, etc.
+- [Game Rules](Game-Rules) — Turn sequence, movement validation, coin collection
+- [Ice Patch Mechanics](Ice-Patch-Mechanics) — How ice affects movement

@@ -19,9 +19,10 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Architecture](Architecture) | Solution structure, tech stack, Clean Architecture layers |
 | [Domain Model](Domain-Model) | Core value objects and exceptions (`Position`, `CoinType`, `DomainException`) |
 | [Board and Tiles](Board-and-Tiles) | `Board`, `Tile`, `Coin`, obstacle types (`Rock`, `Lake`, `Fence`), movement validity |
-| [Pieces](Pieces) | `Piece`, `Lineup`, `MovementType`, `EntryPointType`, `MovementPattern` |
+| [Pieces](Pieces) | `Piece`, `Lineup`, `MovementType`, `EntryPointType` |
 | [Movement Types](Movement-Types) | Reference for all movement types (Orthogonal, Diagonal, AnyDirection, Charge, Jump, Ice Patches); multi-step segments |
 | [Piece Movement Multi-Step](Piece-Movement-Multi-Step) | Multi-step movement sequences (Cogsworth, Lumiere, Remy, Anna, Olaf, Kristoff) — segmented sequences with distinct constraints |
+| [Multi-Step-Mechanics](Multi-Step-Mechanics) | Technical reference — domain model, per-segment metadata, validation logic, testing strategy |
 | [Charge Movement](Charge-Movement) | Charge ability — slide until blocked, automatic distance, coin collection |
 | [Piece Movement Ethereal](Piece-Movement-Ethereal) | Ethereal ability — pass through obstacles/pieces, must end on free tile (Fairy Godmother, Ursula, Merlin) |
 | [Piece Movement — Elsa](Piece-Movement-Elsa) | Elsa ice patch ability — places ice on exits, non-Jump pieces slide one extra tile |
