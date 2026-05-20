@@ -19,6 +19,7 @@ This page is a quick reference for all movement types. For detailed rules about 
 | **Orthogonal** | Step up, down, left, or right (cardinal directions) | List of orthogonal steps | Number of steps ≤ MaxDistance | Every step | Mickey (3), Stitch (3), Ralph (3), Oswald (varies) |
 | **Diagonal** | Step diagonally in 4 diagonal directions | List of diagonal steps | Number of steps ≤ MaxDistance | Every step | Minnie (3), Remy (2×2), Kristoff (1×3) |
 | **AnyDirection** | Step in any of 8 directions | List of any-direction steps | Number of steps ≤ MaxDistance | Every step | Donald (3), Scrooge (2), Cogsworth (1, then Orth 2), Lumiere (1, then Diag 2), Olaf (1×2) |
+| **Ethereal** | Pass through obstacles/pieces on intermediate tiles; must end on a free tile | List of any-direction steps | Number of steps ≤ MaxDistance | Every step (intermediate + destination) | Fairy Godmother (2), Ursula (2), Merlin (2) |
 | **Charge** | Slide in chosen direction until blocked by obstacle, fence, piece, or board edge | Single adjacent position (direction tile) | Automatic; determined by first blockage | Every step along slide | Pumbaa, WALL•E |
 | **Jump** | Teleport directly to destination in given direction | Single destination position | Chebyshev distance ≤ MaxDistance | Destination only | Goofy (Any 3), Nala (Diag 2×2), Simba (Orth 2×2), EVE (Any 8), Daisy (Any 3), Scar (Any 4), Rafiki (Any 4) |
 
@@ -83,6 +84,39 @@ This page is a quick reference for all movement types. For detailed rules about 
 - Cogsworth (Segment 1): AnyDirection, MaxDistance = 1, MovesPerTurn = 2
 - Lumiere (Segment 1): AnyDirection, MaxDistance = 1, MovesPerTurn = 2
 - Olaf (both segments): AnyDirection, MaxDistance = 1, MovesPerTurn = 2 (two independent single-step moves)
+
+---
+
+### Ethereal
+
+**Direction constraints:** Ethereal pieces may move in any of the 8 directions (orthogonal or diagonal). Each step must be **adjacent** in one of these directions.
+
+**Segment model:** Each segment is a list of steps, just like AnyDirection. However, Ethereal has special passability rules (see below).
+
+**Distance calculation:** Number of steps in the segment. If `MaxDistance = 2`, the piece may move up to 2 Ethereal steps in one segment.
+
+**Passability rules (the core difference from AnyDirection):**
+- **Intermediate tiles:** Obstacles (Rock, Lake) and other pieces do **NOT** block Ethereal movement. The piece passes through them as if they aren't there.
+- **Destination tile:** Must be completely free — no piece occupant and no obstacle (rock/lake). Coins are fine and are collected.
+- **Fences:** Still block Ethereal movement (fences are edge-based, not tile-based). A fence on the edge between two tiles blocks Ethereal just like regular movement.
+
+**Validation:** Each step must be:
+1. Adjacent to the previous position in any of 8 directions (distance = 1)
+2. Not blocked by a fence (fence edges still apply)
+3. For the final step only: the destination tile must not be occupied by a piece or covered by an obstacle
+
+**Coin collection:** Collected at **every step along the path**, including intermediate tiles and the destination. This is similar to step-based movement.
+
+**Examples:**
+- **Fairy Godmother:** AnyDirection + Ethereal, MaxDistance = 2, MovesPerTurn = 1
+  - Can pass through obstacles to reach a free tile up to 2 steps away
+  - Collects coins on all steps
+- **Ursula:** AnyDirection + Ethereal, MaxDistance = 2, MovesPerTurn = 1
+  - Same movement as Fairy Godmother
+- **Merlin:** AnyDirection + Ethereal, MaxDistance = 2, MovesPerTurn = 1
+  - Same movement as Fairy Godmother and Ursula
+
+For detailed rules, examples, and test cases, see [Piece Movement — Ethereal](Piece-Movement-Ethereal).
 
 ---
 
@@ -208,17 +242,17 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 
 ## Comparing Movement Types
 
-### Step-by-step vs. Charge vs. Jump
+### Step-by-step vs. Ethereal vs. Charge vs. Jump
 
-| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Charge | Jump |
-|--------|---------------------------------------------------|--------|------|
-| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Slide in chosen direction until blocked; distance is automatic | Teleport directly to destination in single move |
-| **Distance** | Manhattan or king-move distance per step | Determined by first blockage | Chebyshev distance to destination |
-| **Path checking** | Every tile along path must be passable | Every tile along path must be passable | Path is ignored; only destination is checked |
-| **Coin collection** | At every step | At every step along slide | At destination only |
-| **Blocking** | Obstacles and pieces block movement | Obstacles and pieces determine where slide ends | Obstacles and pieces do not block; path is ignored |
-| **Segment model** | List of steps | Single direction tile | Single destination |
-| **Player input** | Choose both direction and number of steps | Choose only the direction (initial step) | Choose direction and destination |
+| Aspect | Step-by-step (Orthogonal, Diagonal, AnyDirection) | Ethereal | Charge | Jump |
+|--------|---------------------------------------------------|----------|--------|------|
+| **Movement** | Move 1 tile at a time; player chooses how many (≤ MaxDistance) | Move 1 tile at a time, pass through obstacles/pieces; player chooses how many (≤ MaxDistance) | Slide in chosen direction until blocked; distance is automatic | Teleport directly to destination in single move |
+| **Distance** | Manhattan or king-move distance per step | Number of steps ≤ MaxDistance | Determined by first blockage | Chebyshev distance to destination |
+| **Path checking** | Every tile along path must be passable (no obstacle, no piece) | Intermediate tiles: obstacles/pieces are ignored; destination: must be free | Every tile along path must be passable | Path is ignored; only destination is checked |
+| **Coin collection** | At every step | At every step (intermediate + destination) | At every step along slide | At destination only |
+| **Blocking** | Obstacles and pieces block movement | Obstacles/pieces ignored on path; fences still block | Obstacles and pieces determine where slide ends | Obstacles and pieces do not block; path is ignored |
+| **Segment model** | List of steps | List of steps | Single direction tile | Single destination |
+| **Player input** | Choose both direction and number of steps | Choose both direction and number of steps | Choose only the direction (initial step) | Choose direction and destination |
 
 ### Example: Compare Movement Types
 
@@ -228,10 +262,10 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 0 S . * . . . . .
 1 . . . . . . . .
 2 . . O . . . . .     S = Starting position (piece)
-3 . . . C . . . .     * = Intermediate coin (position 0,2)
+3 . . P C . . . .     * = Intermediate coin (position 0,2)
 4 . . . . . . . .     O = Obstacle at (2,2)
-5 . . . . . . . .     C = Coin at (3,3) — destination
-6 . . . . . . . .
+5 . . . . . . . .     P = Opponent piece at (3,2)
+6 . . . . . . . .     C = Coin at (3,3) — destination
 7 . . . . . . . .
 ```
 
@@ -242,8 +276,9 @@ See [Piece Movement Multi-Step](Piece-Movement-Multi-Step) for complete document
 | **Orthogonal** | 6 | Cannot reach (3,3) diagonally; must move right 3, then down 3 separately |
 | **Diagonal** | 3 | Can move: (0,0) → (1,1) → (2,2) **BLOCKED by obstacle** ✗ |
 | **AnyDirection** | 3 | Can move: (0,0) → (1,1) → (2,2) **BLOCKED by obstacle** ✗ |
+| **AnyDirection + Ethereal** | 3 | Can move: (0,0) → (1,1) → (2,2) [obstacle ignored] → (3,3) ✓; destination free, collects coin ✓ |
 | **Charge (diagonal)** | N/A | Charge right: (0,0) → (0,1) → (0,2) → (0,3) → ... → (0,7) **board edge** ✓; collects coin at (0,2); does NOT reach (3,3) |
-| **AnyDirection + Jump** | 3 | Jump directly (0,0) → (3,3); obstacle at (2,2) is ignored; collect coin at (3,3) ✓ |
+| **AnyDirection + Jump** | 3 | Jump directly (0,0) → (3,3); obstacle and opponent piece ignored; collect coin at (3,3) ✓ |
 
 ---
 

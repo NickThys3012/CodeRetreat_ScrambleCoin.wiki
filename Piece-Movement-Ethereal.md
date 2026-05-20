@@ -145,7 +145,7 @@ Ethereal movement respects `MaxDistance` — the maximum number of tiles the pie
 - `["Merlin"]` → `MovementType.AnyDirection, MaxDistance: 2`
 
 **MovementType enum:** `/src/ScrambleCoin.Domain/Enums/MovementType.cs`
-- Note: Ethereal is **not** a separate enum value; it's encoded in the piece's `MovementType` with special handling in `Game.MovePiece`
+- `MovementType.Ethereal` is a separate enum value with dedicated handling in `Game.MovePiece` (lines 785–823)
 
 ---
 
