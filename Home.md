@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #48 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Multi-step movement sequences
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #46, #48 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences
 
 ## Overview
 
@@ -23,6 +23,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Movement Types](Movement-Types) | Reference for all movement types (Orthogonal, Diagonal, AnyDirection, Charge, Jump); multi-step segments |
 | [Piece Movement Multi-Step](Piece-Movement-Multi-Step) | Multi-step movement sequences (Cogsworth, Lumiere, Remy, Anna, Olaf, Kristoff) — segmented sequences with distinct constraints |
 | [Charge Movement](Charge-Movement) | Charge ability — slide until blocked, automatic distance, coin collection |
+| [Piece Movement Ethereal](Piece-Movement-Ethereal) | Ethereal ability — pass through obstacles/pieces, must end on free tile (Fairy Godmother, Ursula, Merlin) |
 | [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow, `MoveAllPieces`, `MoveAllPiecesCommand` |
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |
