@@ -1,6 +1,6 @@
 # Movement Types Reference
 
-> **Last updated:** issue #44, #47, #48 — Jump movement (teleport to destination) · Elsa ice patches · Multi-step movement sequences
+> **Last updated:** issue #44, #47, #48, #49 — Jump movement (teleport to destination) · Elsa ice patches · Multi-step movement sequences · On-stop abilities
 
 ## Overview
 
@@ -326,12 +326,71 @@ For detailed rules, examples, and strategy tips, see [[Piece-Movement-Elsa]].
 
 ---
 
+## On-Stop Abilities (Issue #49)
+
+Eight pieces have special **on-stop abilities** that trigger when they complete movement. These abilities **modify the board state** — removing obstacles, pushing pieces, or stealing coins.
+
+### On-Stop Ability Pieces
+
+| Piece | Movement Type | Ability | Trigger |
+|-------|---------------|---------|---------|
+| **Ralph** | Orthogonal | Destroys adjacent rocks & fences | Post-move |
+| **Pumbaa** | Charge | Destroys adjacent fences only | Post-move |
+| **WALL•E** | Charge | Pushes adjacent pieces 1 tile away | Post-move |
+| **Sulley** | Any Direction | Pushes opponent pieces 2 tiles away | Post-move |
+| **Rafiki** | Jump | Pushes ALL adjacent pieces 1 tile away | Post-move |
+| **Scar** | Jump | Removes opponent piece if landed on | During-jump |
+| **Daisy** | Jump | Swaps with piece + steals coin if opponent | During-jump |
+| **Stitch** | Orthogonal | Destroys fences along path (step-by-step) | Step-by-step |
+
+### Ability Categories
+
+**Destroyers (Obstacle Removal):**
+- Ralph, Pumbaa (adjacent), Stitch (on path)
+
+**Pushers (Board Repositioning):**
+- WALL•E, Sulley, Rafiki (different ranges and team restrictions)
+
+**Thieves (Landing Abilities):**
+- Scar (removes opponent), Daisy (swaps + steals coin)
+
+### Trigger Points in Turn Flow
+
+**Post-Move Abilities** (Ralph, Pumbaa, WALL•E, Sulley, Rafiki):
+- Execute after piece completes movement
+- Raise domain events for each action
+
+**During-Jump Abilities** (Scar, Daisy):
+- Execute during Jump resolution (before landing)
+- Integrated into movement logic
+
+**Step-by-Step Abilities** (Stitch):
+- Execute for each step of orthogonal movement
+- Allows passage through fences
+
+### Key Rules
+
+- **All on-stop abilities resolve automatically** when conditions are met
+- **Blocked actions leave pieces in place** (no event raised if push fails)
+- **Different team interactions** — some push allies (WALL•E, Rafiki), some don't (Sulley)
+- **Event raising** — each action raises appropriate domain events for replayability
+
+For comprehensive details, examples, and strategic implications, see [Piece Movement — On-Stop Abilities](Piece-Movement-On-Stop-Abilities).
+
+---
+
 ## Related Pages
 
 - [Pieces](Pieces) — Piece entity, MovementPatterns, EntryPointType, Lineup
 - [Charge Movement](Charge-Movement) — Detailed Charge mechanics, examples, API contract
 - [Piece Movement Multi-Step](Piece-Movement-Multi-Step) — Multi-step movement sequences with examples
 - [Piece Movement — Elsa](Piece-Movement-Elsa) — Elsa ice patch ability, strategy guide, detailed examples
+- [Piece Movement — On-Stop Abilities](Piece-Movement-On-Stop-Abilities) — Overview and mechanics of 8 on-stop ability pieces
+- [On-Stop Ability — Ralph](On-Stop-Ability-Ralph) — Destroyer: rocks & fences
+- [On-Stop Ability — Pumbaa](On-Stop-Ability-Pumbaa) — Destroyer: fences only
+- [On-Stop Ability — Push Pieces](On-Stop-Ability-PushPieces) — Pushers (WALL•E, Sulley, Rafiki)
+- [On-Stop Ability — Scar & Daisy](On-Stop-Ability-Scar-Daisy) — Thieves
+- [On-Stop Ability — Stitch](On-Stop-Ability-Stitch) — Path destroyer
 - [Ice Patch Mechanics (Technical)](Ice-Patch-Mechanics) — Implementation details for code reviewers
 - [Game Rules](Game-Rules) — Detailed movement validation, coin collection, segments
 - [Board and Tiles](Board-and-Tiles) — Obstacle types, passability rules

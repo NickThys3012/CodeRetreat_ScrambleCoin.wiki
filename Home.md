@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #46, #47, #48 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #46, #47, #48, #49 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities
 
 ## Overview
 
@@ -26,6 +26,12 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Charge Movement](Charge-Movement) | Charge ability — slide until blocked, automatic distance, coin collection |
 | [Piece Movement Ethereal](Piece-Movement-Ethereal) | Ethereal ability — pass through obstacles/pieces, must end on free tile (Fairy Godmother, Ursula, Merlin) |
 | [Piece Movement — Elsa](Piece-Movement-Elsa) | Elsa ice patch ability — places ice on exits, non-Jump pieces slide one extra tile |
+| [Piece Movement — On-Stop Abilities](Piece-Movement-On-Stop-Abilities) | Overview: 8 on-stop ability pieces (Ralph, Pumbaa, WALL•E, Sulley, Rafiki, Scar, Daisy, Stitch); trigger points and mechanics |
+| [On-Stop Ability — Ralph](On-Stop-Ability-Ralph) | Ralph: Destroyer — removes adjacent rocks & fences on stop |
+| [On-Stop Ability — Pumbaa](On-Stop-Ability-Pumbaa) | Pumbaa: Fence Master — removes adjacent fences (all 8 directions) on stop |
+| [On-Stop Ability — Push Pieces](On-Stop-Ability-PushPieces) | Push Pieces: WALL•E, Sulley, Rafiki — push mechanics, blockage handling, team interactions |
+| [On-Stop Ability — Scar & Daisy](On-Stop-Ability-Scar-Daisy) | Thieves: Scar removes opponent pieces on landing; Daisy swaps positions & steals coins |
+| [On-Stop Ability — Stitch](On-Stop-Ability-Stitch) | Stitch: Path Destroyer — passes through & destroys fences along orthogonal movement path |
 | [Game Rules](Game-Rules) | `Game` aggregate, `GameStatus`, domain events, turn flow, `MoveAllPieces`, `MoveAllPiecesCommand` |
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |
