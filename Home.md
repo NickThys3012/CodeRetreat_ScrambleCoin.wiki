@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #44, #45, #46, #47, #48, #49, #50 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #42, #44, #45, #46, #47, #48, #49, #50 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities · Solo mode villain progression
 
 ## Overview
 
@@ -48,6 +48,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |
 | [Bot API](Bot-API) | Game session endpoints — create game, join game, matchmaking queue, read board state, authentication |
+| [Solo Mode — Villain Progression System](Solo-Mode-Villain-Progression) | Solo mode — branching villain tree, piece unlocks, progression per bot, re-challenge mechanics |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 
 ---
