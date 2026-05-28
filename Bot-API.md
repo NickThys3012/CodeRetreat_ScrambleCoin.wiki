@@ -959,3 +959,4 @@ All five starter pieces are available on every fresh installation. Piece names a
 - [Domain Model](Domain-Model) — `DomainException` and other shared value objects
 - [Game Persistence](Game-Persistence) — EF Core schema including the new `BotRegistrations` table
 - [Architecture](Architecture) — solution layers and project references
+- [SignalR Hub](SignalR-Hub) — real-time spectator push via `GameHub`; `BoardStateUpdated`, `PhaseChanged`, `GameEnded` events
