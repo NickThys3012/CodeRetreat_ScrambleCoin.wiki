@@ -1,6 +1,6 @@
 # Bot API
 
-> **Last updated:** issue #40, #45 — Movement REST endpoint — POST /api/games/{gameId}/move · Charge movement example
+> **Last updated:** issue #40, #45, #51 — Movement REST endpoint — POST /api/games/{gameId}/move · Charge movement example · 1v1 matchmaking queue — conflict detection, timeout, GET /api/games/{gameId}/result
 
 ## Overview
 
@@ -131,6 +131,10 @@ curl -s -X POST https://<host>/api/games/3fa85f64-.../join \
 
 A bot submits its lineup to the matchmaking queue. If another bot is already waiting, a game is created immediately and both bots are matched (response `200 OK`). If no opponent is waiting, the bot is parked in the queue and receives a `queueId` to poll (response `202 Accepted`).
 
+Optionally supply the `X-Bot-Token` header to enable duplicate and active-game conflict detection. When provided:
+- If the same token is already waiting in the queue → `409 Conflict`.
+- If the token belongs to a player in an active (`InProgress`) game → `409 Conflict`.
+
 **Request**
 
 | Part | Value |
@@ -138,6 +142,12 @@ A bot submits its lineup to the matchmaking queue. If another bot is already wai
 | Method | `POST` |
 | Path | `/api/games/queue` |
 | Content-Type | `application/json` |
+
+**Headers**
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-Bot-Token` | ❌ optional | Bearer token from a previous game. When provided, enables duplicate-queue and active-game conflict detection. |
 
 **Request body**
 
@@ -157,6 +167,8 @@ A bot submits its lineup to the matchmaking queue. If another bot is already wai
 }
 ```
 
+Store `playerId` and `token` — you need both for every subsequent game-action call.
+
 **Response — 202 Accepted** *(waiting for an opponent)*
 
 ```json
@@ -167,19 +179,36 @@ A bot submits its lineup to the matchmaking queue. If another bot is already wai
 
 Use `queueId` to poll `GET /api/games/queue/{queueId}` until status becomes `"matched"`.
 
-**Example**
+**Error responses**
+
+| Status | Condition |
+|--------|-----------|
+| `409 Conflict` | `X-Bot-Token` is already waiting in the queue, or the token belongs to a player in an active game |
+| `400 Bad Request` | Lineup contains an unknown piece name or has fewer/more than 5 entries |
+
+**Example — first bot (waits)**
 
 ```bash
 curl -s -X POST https://<host>/api/games/queue \
   -H "Content-Type: application/json" \
   -d '{"lineup":["Mickey","Minnie","Donald","Goofy","Scrooge"]}'
+# → 202 { "queueId": "7c8d9e0f-..." }
+```
+
+**Example — second bot (matches immediately)**
+
+```bash
+curl -s -X POST https://<host>/api/games/queue \
+  -H "Content-Type: application/json" \
+  -d '{"lineup":["Mickey","Minnie","Donald","Goofy","Scrooge"]}'
+# → 200 { "gameId": "3fa85f64-...", "playerId": "a1b2c3d4-...", "token": "f7e6d5c4-..." }
 ```
 
 ---
 
 ### `GET /api/games/queue/{queueId}` — Poll queue status
 
-Returns the current matchmaking status for a queued bot.
+Returns the current matchmaking status for a queued bot. Expired (timed-out) entries are detected on first poll after the timeout window passes; they are not pre-emptively removed.
 
 **Request**
 
@@ -218,6 +247,7 @@ Returns the current matchmaking status for a queued bot.
 | Status | Condition |
 |--------|-----------|
 | `404 Not Found` | `queueId` is not recognised |
+| `409 Conflict` | Entry has `status: "timed_out"` — no opponent was found before the timeout window expired. Re-queue by calling `POST /api/games/queue` again. |
 
 **Example**
 
@@ -225,10 +255,83 @@ Returns the current matchmaking status for a queued bot.
 # Poll every 2 seconds until matched
 while true; do
   RESP=$(curl -s https://<host>/api/games/queue/7c8d9e0f-...)
+  HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://<host>/api/games/queue/7c8d9e0f-...)
+  if [ "$HTTP_STATUS" = "409" ]; then echo "Timed out — re-queue"; break; fi
   STATUS=$(echo $RESP | jq -r .status)
   [ "$STATUS" = "matched" ] && echo "$RESP" && break
   sleep 2
 done
+```
+
+---
+
+### `GET /api/games/{gameId}/result` — Retrieve game result
+
+Returns the final scores and winner once a game has finished (`GameStatus.Finished`). Requires the bot's `X-Bot-Token` for authentication — the token must belong to a player in the requested game.
+
+**Request**
+
+| Part | Value |
+|------|-------|
+| Method | `GET` |
+| Path | `/api/games/{gameId}/result` |
+| Header | `X-Bot-Token: <token>` |
+
+**Path parameters**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `gameId` | `Guid` | The game to retrieve the result for |
+
+**Headers**
+
+| Header | Required | Description |
+|--------|----------|-------------|
+| `X-Bot-Token` | ✅ | The opaque `Guid` token returned when joining or queue-matching |
+
+**Response — 200 OK**
+
+```json
+{
+  "gameId":        "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "status":        "finished",
+  "playerOneId":   "a1b2c3d4-...",
+  "playerOneScore": 12,
+  "playerTwoId":   "b2c3d4e5-...",
+  "playerTwoScore": 9,
+  "winnerId":      "a1b2c3d4-...",
+  "isDraw":        false
+}
+```
+
+When scores are equal `winnerId` is `null` and `isDraw` is `true`.
+
+**Response fields**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `gameId` | `Guid` | The unique identifier of the finished game |
+| `status` | `string` | Always `"finished"` |
+| `playerOneId` | `Guid` | Player-slot identifier of the first player |
+| `playerOneScore` | `int` | Final score for player one (silver coins × 1, gold coins × 3) |
+| `playerTwoId` | `Guid` | Player-slot identifier of the second player |
+| `playerTwoScore` | `int` | Final score for player two |
+| `winnerId` | `Guid?` | The player ID of the winner, or `null` on a draw |
+| `isDraw` | `bool` | `true` when both players finished with the same score |
+
+**Error responses**
+
+| Status | Condition |
+|--------|-----------|
+| `403 Forbidden` | `X-Bot-Token` is missing, not a valid `Guid`, or does not belong to a player in this game |
+| `404 Not Found` | No game exists with the given `gameId` |
+| `409 Conflict` | The game exists but has not yet finished (`GameNotFinishedException`). Poll `GET /api/games/{gameId}/state` for the current phase. |
+
+**Example**
+
+```bash
+curl -s https://<host>/api/games/3fa85f64-.../result \
+  -H "X-Bot-Token: f7e6d5c4-..."
 ```
 
 ---
@@ -792,6 +895,11 @@ All five starter pieces are available on every fresh installation. Piece names a
 - `POST /api/games/{gameId}/place` is only valid during `PlacePhase`. Calling it during `MovePhase` or `CoinSpawn` returns `400 Bad Request`.
 - The queue service is an **in-memory singleton**. Queue state is lost on server restart; bots waiting across a server restart must re-queue.
 - Bearer tokens are `Guid` values with no expiry. They are stored in the `BotRegistrations` SQL table and survive server restarts.
+- A bot may not be in the queue and in an active (`InProgress`) game simultaneously. Attempting to queue while already in an active game returns `409` (requires `X-Bot-Token` header to detect).
+- A bot may not enqueue twice with the same token. Duplicate token detection is atomic — if `TryAdd` fails the bot is never added to the queue.
+- Queue entries time out after `QueueOptions:TimeoutMinutes` minutes (default: 5). Timeout is detected lazily: on the next `PollAsync` call **or** when a new bot is trying to pair and skips expired candidates. No background sweeper runs.
+- After a timeout the bot must call `POST /api/games/queue` again with a fresh entry; the old `queueId` returns `409` (timed out).
+- `GET /api/games/{gameId}/result` only returns data once `GameStatus == Finished`; calling it on an in-progress game returns `409 Conflict`.
 
 ---
 
@@ -807,21 +915,29 @@ All five starter pieces are available on every fresh installation. Piece names a
 |---------|-------|------|
 | Game shell creation | Domain | `Game.CreateShell(Board)` factory method |
 | Bot registration entity | Domain | `BotRegistration` (in `ScrambleCoin.Domain.BotRegistrations`) |
+| Game-not-finished guard | Domain | `GameNotFinishedException` |
 | Full-game guard | Domain | `GameFullException` |
 | Missing-game guard | Domain | `GameNotFoundException` |
 | Already-acted guard | Domain | `PlayerAlreadyActedException` |
 | Piece construction | Domain | `PieceFactory.Create(name, playerId)` |
 | Create-game use case | Application | `CreateGameCommand` / `CreateGameCommandHandler` |
 | Join-game use case | Application | `JoinGameCommand` / `JoinGameCommandHandler` |
+| Match pairing use case | Application | `StartMatchCommand` / `StartMatchCommandHandler` |
+| Match result DTO | Application | `StartMatchResult` record (`GameId`, `PlayerOneId`, `PlayerOneToken`, `PlayerTwoId`, `PlayerTwoToken`) |
+| Game result query | Application | `GetGameResultQuery` / `GetGameResultQueryHandler` |
+| Game result DTO | Application | `GetGameResultDto` record |
 | Place-piece use case | Application | `PlacePieceCommand` / `PlacePieceCommandHandler` |
 | Replace-piece use case | Application | `ReplacePieceCommand` / `ReplacePieceCommandHandler` |
 | Skip-placement use case | Application | `SkipPlacementCommand` / `SkipPlacementCommandHandler` |
 | Move-piece use case | Application | `MovePieceCommand` / `MovePieceCommandHandler` |
 | Move result DTO | Application | `MoveResult` record (`Phase`, `ActivePlayer`, `YourScore`, `OpponentScore`) |
-| Queue contract | Application | `IQueueService`, `QueueEntry` record |
+| Queue contract | Application | `IQueueService`, `QueueEntry` record, `QueueOptions` |
+| Queue timeout config | Application | `QueueOptions` — bind from `"Queue"` config section |
 | Bot registration contract | Application | `IBotRegistrationRepository` |
-| Queue implementation | Infrastructure | `QueueService` (singleton, `ConcurrentQueue<T>`) |
+| Unit-of-work contract | Application | `IUnitOfWork` (atomic save for match persistence) |
+| Queue implementation | Infrastructure | `QueueService` (singleton, `ConcurrentQueue<T>`, lazy eviction) |
 | Bot registration persistence | Infrastructure | `BotRegistrationRepository` (EF Core, `BotRegistrations` table) |
+| Atomic match persistence | Infrastructure | `ScrambleCoinDbContext` implements `IUnitOfWork` |
 | HTTP endpoints | Web | `GameEndpoints.MapGameEndpoints()` (Minimal API) |
 
 ### Dependency injection lifetimes

@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #42, #44, #45, #46, #47, #48, #49, #50 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities · Solo mode villain progression
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #42, #44, #45, #46, #47, #48, #49, #50, #51 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities · Solo mode villain progression · 1v1 matchmaking queue
 
 ## Overview
 
@@ -48,6 +48,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |
 | [Bot API](Bot-API) | Game session endpoints — create game, join game, matchmaking queue, read board state, authentication |
+| [Matchmaking](Matchmaking) | 1v1 queue-based matchmaking — queue lifecycle, conflict detection, timeout, game result endpoint |
 | [Solo Mode — Villain Progression System](Solo-Mode-Villain-Progression) | Solo mode — branching villain tree, piece unlocks, progression per bot, re-challenge mechanics |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 
@@ -59,12 +60,13 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 2. **Point** your bot at the ScrambleCoin server URL (ask the tournament organiser for the address).
 3. **Join a game** — choose one of two flows:
    - *Admin-directed:* receive a `gameId` from the organiser, then call `POST /api/games/{gameId}/join` with your 5-piece lineup.
-   - *Matchmaking:* call `POST /api/games/queue` with your lineup; poll `GET /api/games/queue/{queueId}` until you are matched.
+   - *Matchmaking:* call `POST /api/games/queue` with your lineup; poll `GET /api/games/queue/{queueId}` until you are matched. The queue times out after 5 minutes (configurable) — re-queue if you receive a `409` on poll.
 4. **Save** the `playerId` and `token` returned — you need both for every subsequent API call.
 5. **Poll board state** on each turn — call `GET /api/games/{gameId}/state` with your `X-Bot-Token` header to get the full board, your pieces, opponent pieces, and available coins.
 6. **Listen** for turn events on the SignalR hub (`/hubs/game`).
 7. **Submit placements** each turn — call `POST /api/games/{gameId}/place` with your `X-Bot-Token` header to place, replace, or skip placement.
 8. **Submit moves** each turn — once in `MovePhase`, call `POST /api/games/{gameId}/move` once per on-board piece. PlayerOne must finish all moves before PlayerTwo may act.
+9. **Fetch the result** after the game ends — call `GET /api/games/{gameId}/result` with your `X-Bot-Token` to retrieve final scores and the winner.
 
 See the [Bot API](Bot-API) page for full endpoint reference and request/response examples.
 
