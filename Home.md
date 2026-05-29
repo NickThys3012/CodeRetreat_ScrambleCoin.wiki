@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #42, #44, #45, #46, #47, #48, #49, #50, #51, #52, #53, #54 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities · Solo mode villain progression · 1v1 matchmaking queue · Tournament bracket (round-robin + knockout) · Ranking point system & live leaderboard · SignalR GameHub spectator push
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #42, #44, #45, #46, #47, #48, #49, #50, #51, #52, #53, #54, #55 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities · Solo mode villain progression · 1v1 matchmaking queue · Tournament bracket (round-robin + knockout) · Ranking point system & live leaderboard · SignalR GameHub spectator push · **C# starter bot**
 
 ## Overview
 
@@ -48,6 +48,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Coin Spawning](Coin-Spawning) | Spawn schedule per turn, `SpawnCoinsCommand`, `CoinSpawnSchedule`, `CoinsSpawned` event |
 | [Game Persistence](Game-Persistence) | EF Core persistence — `GameRecord`, `GameRepository`, JSON columns, `Games` table schema |
 | [Bot API](Bot-API) | Game session endpoints — create game, join game, matchmaking queue, read board state, authentication |
+| [Bot Starter Kit (C#)](Bot-Starter-Kit) | Self-contained C# example bot — quick start, configuration, game loop walkthrough, strategy guide |
 | [SignalR Hub](SignalR-Hub) | `GameHub` at `/hubs/game` — real-time board state push to spectators; `BoardStateUpdated`, `PhaseChanged`, `GameEnded` events; Blazor spectator page at `/spectate/{gameId}` |
 | [Matchmaking](Matchmaking) | 1v1 queue-based matchmaking — queue lifecycle, conflict detection, timeout, game result endpoint |
 | [Tournament System](Tournament-System) | Round-robin group stage + single-elimination knockout bracket; standings, seeding, byes, and all 6 tournament endpoints |
@@ -59,7 +60,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 
 ## Quick-start for Bot Developers
 
-1. **Clone** your bot starter template (language of your choice).
+1. **Clone the C# starter bot** from `samples/ScrambleCoin.StarterBot/` (or your language of choice once available). See [Bot Starter Kit (C#)](Bot-Starter-Kit) for the full guide.
 2. **Point** your bot at the ScrambleCoin server URL (ask the tournament organiser for the address).
 3. **Join a game** — choose one of two flows:
    - *Admin-directed:* receive a `gameId` from the organiser, then call `POST /api/games/{gameId}/join` with your 5-piece lineup.
