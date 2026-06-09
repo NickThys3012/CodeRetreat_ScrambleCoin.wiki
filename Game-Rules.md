@@ -1,6 +1,6 @@
 # Game Rules
 
-> **Last updated:** issues #8, #10, #11, #44 — Turn structure & phase enforcement · Piece placement & replace phase · Basic movement & coin collection · Jump movement (teleport to destination)
+> **Last updated:** issues #8, #10, #11, #44, #59 — Turn structure & phase enforcement · Piece placement & replace phase · Basic movement & coin collection · Jump movement (teleport to destination) · Piece turn-availability conditions
 
 ## Overview
 
@@ -467,6 +467,7 @@ Throws `DomainException` when:
 - The player has already acted during this `PlacePhase`
 - `pieceId` is not in the player's lineup
 - The piece is already on the board (use `ReplacePiece` to swap)
+- The piece's `AvailableFromTurn` is set and `TurnNumber < AvailableFromTurn` (message: `"Piece '<Name>' (<id>) cannot be placed before turn <N>. Current turn: <M>."`)
 - `position` is not a valid entry point for the piece's `EntryPointType`
 - `position` is covered by an obstacle (`Rock` or `Lake`)
 - The target tile is already occupied by another piece
@@ -487,6 +488,7 @@ Throws `DomainException` when:
 - `existingPieceId` is **not** currently on the board
 - `newPieceId` is not in the player's lineup
 - `newPieceId` is already on the board
+- `newPiece.AvailableFromTurn` is set and `TurnNumber < AvailableFromTurn` (same message format as `PlacePiece`; the restriction applies to the *incoming* piece only)
 - `position` is not a valid entry point for `newPiece`'s `EntryPointType`
 - `position` is covered by an obstacle (after the existing piece has been lifted)
 - The target tile is occupied by another piece (after the existing piece has been lifted)
@@ -680,6 +682,7 @@ Finished  (CurrentPhase = null)
 - **ReplacePiece** requires the existing piece to be on-board and the new piece to be off-board; they must be different pieces. The existing piece is lifted before the occupancy check, so targeting the same tile as the removed piece is valid.
 - Both placement operations validate that the target tile satisfies the new piece's `EntryPointType` constraint (see [Board and Tiles](Board-and-Tiles) — `Board.IsValidEntryPoint`).
 - Both placement operations reject a target tile that is covered by an obstacle or occupied by another piece (after the old piece is removed in a replace).
+- Both placement operations reject a piece whose `AvailableFromTurn` is greater than the current `TurnNumber` (turn-availability condition — see [Pieces — Turn-availability conditions](Pieces#turn-availability-conditions)). For `ReplacePiece` this check applies only to the *incoming* piece.
 - A coin on the target tile is collected when a piece occupies it — the piece's score is incremented and the tile's coin is cleared.
 - **SkipPlacement** does not move any pieces; it only marks the player as having acted this phase.
 

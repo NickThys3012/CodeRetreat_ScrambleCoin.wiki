@@ -1,6 +1,6 @@
 # Bot API
 
-> **Last updated:** issue #40, #45, #51 — Movement REST endpoint — POST /api/games/{gameId}/move · Charge movement example · 1v1 matchmaking queue — conflict detection, timeout, GET /api/games/{gameId}/result
+> **Last updated:** issue #40, #45, #51, #59 — Movement REST endpoint — POST /api/games/{gameId}/move · Charge movement example · 1v1 matchmaking queue — conflict detection, timeout, GET /api/games/{gameId}/result · Piece turn-availability conditions (`availableFromTurn`)
 
 ## Overview
 
@@ -398,7 +398,18 @@ Returns the complete, current board state for the given game as seen by the requ
       "movementType": "Orthogonal",
       "maxDistance": 3,
       "movesPerTurn": 1,
-      "isOnBoard": true
+      "isOnBoard": true,
+      "availableFromTurn": null
+    },
+    {
+      "pieceId": "c3d4e5f6-...",
+      "name": "Elsa",
+      "position": null,
+      "movementType": "Orthogonal",
+      "maxDistance": 4,
+      "movesPerTurn": 1,
+      "isOnBoard": false,
+      "availableFromTurn": 2
     }
   ],
   "opponentPieces": [
@@ -409,7 +420,8 @@ Returns the complete, current board state for the given game as seen by the requ
       "movementType": "Diagonal",
       "maxDistance": 3,
       "movesPerTurn": 1,
-      "isOnBoard": false
+      "isOnBoard": false,
+      "availableFromTurn": null
     }
   ],
   "availableCoins": [
@@ -793,8 +805,11 @@ Discriminated union — inspect `type` first.
 | `maxDistance` | `int` | Maximum tiles the piece may move per move action |
 | `movesPerTurn` | `int` | Number of move actions the piece must perform each turn |
 | `isOnBoard` | `bool` | `true` when the piece is currently placed on the board |
+| `availableFromTurn` | `int?` | Earliest turn (1-based) at which this piece may be placed; `null` means no restriction (placeable from turn 1). Enforced by the server in `POST /api/games/{gameId}/place` |
 
 > **Tip:** A piece with `isOnBoard = false` has `position = null`. Always check `isOnBoard` before using `position`.
+>
+> **Tip:** Before sending a `place` action, filter your off-board pieces so that `availableFromTurn` is `null` or `<= turn`. Otherwise the server will reject the request with `400 Bad Request` and a `DomainException` of the form `"Piece '<Name>' (<id>) cannot be placed before turn <N>. Current turn: <M>."`.
 
 #### `CoinDto`
 

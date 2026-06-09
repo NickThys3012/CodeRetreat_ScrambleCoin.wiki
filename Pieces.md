@@ -1,6 +1,6 @@
 # Pieces
 
-> **Last updated:** issue #6, #44, #48 — Piece domain model · Jump movement type · Multi-step movement sequences
+> **Last updated:** issue #6, #44, #48, #59 — Piece domain model · Jump movement type · Multi-step movement sequences · Piece turn-availability conditions
 
 ## Overview
 
@@ -41,9 +41,10 @@ A player's piece that can be placed on the board and moved around.
 | `MaxDistance` | `int` | Maximum tiles per move action (≥ 1); base value (see `MovementPatterns` for multi-step pieces) |
 | `MovesPerTurn` | `int` | Number of move actions per turn; all must be used (≥ 1) |
 | `MovementPatterns` | `IReadOnlyList<MovementPattern>` | Per-segment movement constraints for multi-step sequences. Count equals `MovesPerTurn`. For single-move pieces, contains one default pattern matching base `MovementType` and `MaxDistance` |
+| `AvailableFromTurn` | `int?` | Earliest turn (1-based) at which this piece may be placed on the board. `null` means no restriction (placeable from turn 1). Must be ≥ 1 when set. Enforced by `Game.PlacePiece` and `Game.ReplacePiece` |
 | `IsOnBoard` | `bool` | `true` when `Position` is not `null` |
-| `Piece(Guid id, string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn, IReadOnlyList<MovementPattern>? movementPatterns = null)` | constructor | Full constructor with optional multi-step patterns; throws `DomainException` for invalid arguments |
-| `Piece(string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn, IReadOnlyList<MovementPattern>? movementPatterns = null)` | constructor | Convenience constructor that auto-generates `Id` |
+| `Piece(Guid id, string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn, int? availableFromTurn = null)` | constructor | Full constructor; throws `DomainException` for invalid arguments |
+| `Piece(string name, Guid playerId, EntryPointType, MovementType, int maxDistance, int movesPerTurn, int? availableFromTurn = null)` | constructor | Convenience constructor that auto-generates `Id` |
 | `PlaceAt(Position position)` | `void` | Sets `Position` to the given value. Throws `DomainException` if `position` is `null` |
 | `RemoveFromBoard()` | `void` | Sets `Position` to `null`; the piece is no longer on the board |
 
@@ -51,6 +52,7 @@ A player's piece that can be placed on the board and moved around.
 - `name` is `null` or whitespace
 - `maxDistance < 1`
 - `movesPerTurn < 1`
+- `availableFromTurn` is supplied and `< 1`
 - `movementPatterns` is provided but `movementPatterns.Count != movesPerTurn`
 
 **Throws `DomainException`** from `PlaceAt` when `position` is `null`.
@@ -139,6 +141,48 @@ Implements `IEquatable<Lineup>`, `==`, and `!=`.
 - A `Lineup` contains exactly **5** pieces with **unique** `Id`s.
 - Lineup equality is **order-dependent**: `[A, B, C, D, E] ≠ [B, A, C, D, E]`.
 - A maximum of **3 pieces per player** may be on the board at any time (enforced by the `Game` aggregate).
+- A piece with `AvailableFromTurn = N` may not be placed (or used as the *new* piece in a replace) while `Game.TurnNumber < N`. Starter pieces have no restriction.
+
+---
+
+## Turn-availability conditions
+
+Some pieces have a *Play Condition* in [`SCRAMBLECOIN_OVERVIEW.md`](https://github.com/NickThys3012/CodeRetreat_ScrambleCoin/blob/main/SCRAMBLECOIN_OVERVIEW.md) that prevents them from being placed before a specific turn. The catalogue in `PieceFactory` wires these as follows:
+
+| Piece | `AvailableFromTurn` |
+|-------|--------------------:|
+| Remy | 2 |
+| Elsa | 2 |
+| Daisy | 2 |
+| Mike Wazowski | 3 |
+| Scar | 3 |
+| Rapunzel | 3 |
+| Merlin | 4 |
+
+All other pieces in the catalogue (including the starter set Mickey, Minnie, Donald, Goofy, Scrooge) have `AvailableFromTurn = null` and are placeable from turn 1.
+
+> ℹ️ This list reflects only the pieces currently wired in `PieceFactory`. EVE and Oswald appear in the overview but are not yet in the catalogue; restrictions will be added when they are wired.
+
+### Enforcement
+
+Both `Game.PlacePiece` and `Game.ReplacePiece` (on the *new* piece) reject early placement with a `DomainException`:
+
+```
+Piece '<Name>' (<pieceId>) cannot be placed before turn <N>. Current turn: <M>.
+```
+
+The restriction applies only at placement time. A piece already on the board is unaffected (the situation is unreachable in normal play).
+
+### Bot guidance
+
+The `PieceDto` returned by `GET /api/games/{gameId}/state` exposes the value as `availableFromTurn` (nullable int). Bots should filter their lineup before deciding which piece to place:
+
+```csharp
+var placeable = state.YourPieces
+    .Where(p => !p.IsOnBoard)
+    .Where(p => p.AvailableFromTurn is null || p.AvailableFromTurn <= state.Turn)
+    .ToList();
+```
 
 ## Examples
 
@@ -247,3 +291,4 @@ Console.WriteLine(lineup == lineup2);   // false (different order)
 - [Movement Types](Movement-Types) — Detailed reference for all movement types
 - [Piece Movement Multi-Step](Piece-Movement-Multi-Step) — Multi-step movement sequences (Cogsworth, Lumiere, Remy, Anna, Olaf, Kristoff)
 - [Game Rules](Game-Rules) — Movement validation, coin collection, turn sequence
+- [Bot API](Bot-API) — `PieceDto.availableFromTurn` exposure for bot decision-making

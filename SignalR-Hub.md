@@ -146,7 +146,8 @@ This is the primary event. It carries the full board snapshot so clients can ren
       "movementType": "Orthogonal",
       "maxDistance": 3,
       "movesPerTurn": 1,
-      "isOnBoard": true
+      "isOnBoard": true,
+      "availableFromTurn": null
     }
   ],
   "opponentPieces": [ ... ],
@@ -200,6 +201,7 @@ Discriminated by `type`:
 | `maxDistance` | `int` | Maximum tiles per move |
 | `movesPerTurn` | `int` | Number of move actions per turn |
 | `isOnBoard` | `bool` | `true` when the piece has been placed |
+| `availableFromTurn` | `int?` | Earliest turn (1-based) at which this piece may be placed; `null` means no restriction. See [Pieces — Turn-availability conditions](Pieces#turn-availability-conditions) |
 
 #### `CoinDto` fields
 
