@@ -8,6 +8,8 @@ Solo Mode lets a bot progress through a branching tree of AI-controlled villains
 
 Solo games follow the standard 5-turn Scramblecoin rules but are played by one human-controlled bot against one CPU villain controlled by an AI engine. Progression is **per-bot** and **persistent** across server restarts.
 
+> The AI engine that actually plays the villain's turns (greedy strategy, automation loop, the predefined villains and their lineups) is documented in [CPU Villain Opponent](CPU-Villain-Opponent).
+
 ---
 
 ## Key Concepts

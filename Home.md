@@ -1,6 +1,6 @@
 # ScrambleCoin Wiki
 
-> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #42, #44, #45, #46, #47, #48, #49, #50, #51, #52, #53, #54, #55, #57, #59 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities · Solo mode villain progression · 1v1 matchmaking queue · Tournament bracket (round-robin + knockout) · Ranking point system & live leaderboard · SignalR GameHub spectator push · **C# starter bot** · **Admin panel** · **Piece turn-availability conditions**
+> **Last updated:** issues #5, #6, #7, #8, #9, #10, #11, #13, #18, #35, #36, #37, #38, #39, #40, #42, #44, #45, #46, #47, #48, #49, #50, #51, #52, #53, #54, #55, #57, #59 — Board & Tile model · Piece model · Game aggregate · Turn phases · Coin spawning · Piece placement & replace · Basic movement & coin collection · MudBlazor UI · Release pipeline · EF Core game persistence · CoinSpawnService automation · Game session management & Bot API · Board state query · Placement REST endpoint · Move REST endpoint · Jump movement · Charge movement · Ethereal movement · Multi-step movement sequences · Elsa ice patches · On-stop abilities · Passive abilities · Solo mode villain progression · 1v1 matchmaking queue · Tournament bracket (round-robin + knockout) · Ranking point system & live leaderboard · SignalR GameHub spectator push · **C# starter bot** · **Admin panel** · **Piece turn-availability conditions** · **CPU villain opponent AI**
 
 ## Overview
 
@@ -54,6 +54,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Tournament System](Tournament-System) | Round-robin group stage + single-elimination knockout bracket; standings, seeding, byes, and all 6 tournament endpoints |
 | [Ranking & Leaderboard](Ranking-and-Leaderboard) | Cumulative ranking points (Win +3 / Draw +2 / Loss +1, max 550), figurine-unlock milestones, and `GET /api/tournament/leaderboard` |
 | [Solo Mode — Villain Progression System](Solo-Mode-Villain-Progression) | Solo mode — branching villain tree, piece unlocks, progression per bot, re-challenge mechanics |
+| [CPU Villain Opponent](CPU-Villain-Opponent) | Server-controlled villain AI for solo games — greedy strategy, automation loop, the 3 villains & lineups, MediatR dispatch, failure isolation |
 | [Admin Panel](Admin-Panel) | Organiser dashboard at `/admin` — create/start tournaments, monitor live games, force-end stuck games, solo progress, leaderboard widget |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 
