@@ -341,6 +341,8 @@ In practice you do not call the strategy directly — `VillainAutomationService`
 
 - [Solo Mode — Villain Progression System](Solo-Mode-Villain-Progression) — the villain unlock tree,
   piece rewards, and solo REST endpoints.
+- [SignalR Hub — Spectator page](SignalR-Hub#spectator-page) — in solo mode the spectator board renders
+  the villain's pieces in a distinct purple colour (`#4527a0`) with a "Villain (CPU)" legend entry.
 - [Game Rules](Game-Rules) — core turn flow, placement, movement, and scoring the villain obeys.
 - [Movement Types](Movement-Types) — Orthogonal / Diagonal / AnyDirection / Jump / Charge / Ethereal.
 - [Ice Patch Mechanics](Ice-Patch-Mechanics) — the slide rule the greedy strategy simulates between

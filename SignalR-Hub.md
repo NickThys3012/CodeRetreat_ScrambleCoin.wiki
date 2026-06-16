@@ -153,7 +153,9 @@ This is the primary event. It carries the full board snapshot so clients can ren
   "opponentPieces": [ ... ],
   "availableCoins": [
     { "position": { "row": 0, "col": 3 }, "coinType": "Gold", "value": 3 }
-  ]
+  ],
+  "isSoloMode": false,
+  "villainId": null
 }
 ```
 
@@ -170,6 +172,10 @@ This is the primary event. It carries the full board snapshot so clients can ren
 | `yourPieces` | `PieceDto[]` | Player One's pieces |
 | `opponentPieces` | `PieceDto[]` | Player Two's pieces |
 | `availableCoins` | `CoinDto[]` | All coins currently on the board |
+| `isSoloMode` | `bool` | `true` when the game is a solo-mode game (bot vs. villain/CPU), in which case Player Two **is** the villain. Spectator UIs use this to render Player Two's pieces in the distinct villain colour. Defaults to `false`. |
+| `villainId` | `string?` | In solo mode, the villain slug controlling Player Two (e.g. `"elsa"`); `null` otherwise. Useful for spectator tooltips. |
+
+> **Bot contract unchanged:** `isSoloMode` and `villainId` are appended to `BoardStateDto` with default values (`false` / `null`), so the bot-facing `GET /api/games/{gameId}/state` response is unaffected. Bots can safely ignore both fields.
 
 #### `TileDto` fields
 
@@ -269,6 +275,8 @@ Discriminated by `type`:
 
 **URL:** `/spectate/{gameId}`
 
+> **Updated:** issue #107 — pieces are now colour-coded by owner so spectators can tell players (and the villain) apart.
+
 The Blazor Server page at this URL connects to the hub automatically on load. It renders:
 
 - An **8×8 board grid** with colour-coded tiles:
@@ -280,8 +288,36 @@ The Blazor Server page at this URL connects to the hub automatically on load. It
 - A **game-over banner** when `GameEnded` fires, showing winner and final scores
 - A **connection indicator** (Connected / Reconnecting… / Disconnected) with colour coding
 - A **last update timestamp** (millisecond precision)
+- A **mode-aware legend** identifying every tile and piece colour
 
 The page uses `withAutomaticReconnect()` and re-joins the game group on every successful reconnect, so it self-heals from temporary network interruptions.
+
+### Piece colours
+
+Pieces are rendered as radial-gradient bubbles by `GameBoard.razor` (`ScrambleCoin.Web.Shared`). The colour is chosen per piece by owner — and, in solo mode, Player Two is treated as the villain:
+
+```csharp
+var pieceClass = isP1 ? "piece-p1" : (IsSoloMode ? "piece-villain" : "piece-p2");
+```
+
+| Owner | CSS class | Gradient | Legend swatch | When |
+|-------|-----------|----------|---------------|------|
+| Player 1 | `.piece-p1` | `#1e88e5` → `#0d47a1` (blue) | `#0d47a1` | Always |
+| Player 2 (bot) | `.piece-p2` | `#e53935` → `#b71c1c` (red) | `#b71c1c` | Bot-vs-bot games |
+| Villain / CPU | `.piece-villain` | `#7e57c2` → `#4527a0` (purple) | `#4527a0` | Solo mode (`IsSoloMode == true`) |
+
+Gradients are saturated mid-tones with white emoji/text, chosen to stay legible on the dark board in both light and dark MudBlazor themes. `Spectate.razor` passes `IsSoloMode="_boardState?.IsSoloMode ?? false"` down to `GameBoard`.
+
+### Mode-aware legend
+
+The on-page legend's second piece entry adapts to the game mode:
+
+| Mode | Player 1 entry | Second entry |
+|------|---------------|--------------|
+| Bot-vs-bot | "P1 Piece" (blue `#0d47a1`) | "P2 Piece" (red `#b71c1c`) |
+| Solo | "P1 Piece" (blue `#0d47a1`) | "Villain (CPU)" (purple `#4527a0`) |
+
+The mode is taken from `BoardStateDto.IsSoloMode`, which `GetSpectatorBoardStateQueryHandler` populates from `Game.GameMode == GameMode.Solo`. `VillainId` carries the villain slug for tooltips.
 
 ---
 
