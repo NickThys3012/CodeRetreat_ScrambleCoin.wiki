@@ -119,6 +119,7 @@ dashboard can't be merged:
 
 ## Related pages
 
+- [API Metrics & Observability (Prometheus)](Prometheus-Metrics) — the #80 follow-up that adds a Prometheus data source and an "API Health" dashboard to this same Grafana instance
 - [Tournament System](Tournament-System) — the competition the dashboard visualizes
 - [Ranking & Leaderboard](Ranking-and-Leaderboard) — the ranking points shown in the leaderboard panel (sourced from `RankingTracks`)
 - [Game Persistence](Game-Persistence) — the `Games` table schema the dashboard reads from

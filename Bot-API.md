@@ -12,6 +12,10 @@ The Bot API provides the four endpoints bots need to join a Scramblecoin game an
 
 Both flows produce the same result: each bot holds a `playerId` and a bearer `token` that it must supply on every subsequent game-action endpoint (PlacePiece, MovePiece, etc.).
 
+> **Observability:** `ScrambleCoin.Api` also exposes a Prometheus `/metrics` endpoint
+> (request counts, latencies, and a `scramblecoin_moves_total` counter) in non-Production
+> environments. See [API Metrics & Observability (Prometheus)](Prometheus-Metrics).
+
 ---
 
 ## Authentication
