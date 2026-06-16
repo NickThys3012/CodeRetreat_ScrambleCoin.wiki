@@ -56,6 +56,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Solo Mode — Villain Progression System](Solo-Mode-Villain-Progression) | Solo mode — branching villain tree, piece unlocks, progression per bot, re-challenge mechanics |
 | [CPU Villain Opponent](CPU-Villain-Opponent) | Server-controlled villain AI for solo games — greedy strategy, automation loop, the 3 villains & lineups, MediatR dispatch, failure isolation |
 | [Admin Panel](Admin-Panel) | Organiser dashboard at `/admin` — create/start tournaments, monitor live games, force-end stuck games, solo progress, leaderboard widget |
+| [Live Tournament Dashboard (Grafana)](Grafana-Dashboard) | Grafana live scoreboard backed by SQL Server — `docker compose` setup, auto-provisioned MSSQL data source & dashboard, the 4 tournament panels |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 
 ---

@@ -12,6 +12,8 @@ A tournament has two phases:
 
 All games in both phases are created and managed automatically by the server. Bots discover their `gameId` and authentication token by polling `GET /api/tournament/{id}/bracket`.
 
+> 📊 Organisers can watch the competition live on the [Live Tournament Dashboard (Grafana)](Grafana-Dashboard) — active games, games by status, bot leaderboard, and throughput, auto-refreshing every 5 seconds.
+
 ---
 
 ## Tournament Lifecycle

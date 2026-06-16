@@ -10,6 +10,8 @@ Points are awarded automatically after each PvP game finishes — no manual step
 
 Solo-mode games (bot vs. villain CPU) do **not** contribute to the ranking leaderboard.
 
+> 📊 The ranking points in this system feed the **Bot Leaderboard** panel of the [Live Tournament Dashboard (Grafana)](Grafana-Dashboard), which reads them directly from the `RankingTracks` table.
+
 ---
 
 ## Point Values
