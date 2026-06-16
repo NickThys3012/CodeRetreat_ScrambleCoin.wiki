@@ -58,6 +58,7 @@ The project is built with **Clean Architecture** (.NET 9, Blazor Server, MediatR
 | [Admin Panel](Admin-Panel) | Organiser dashboard at `/admin` — create/start tournaments, monitor live games, force-end stuck games, solo progress, leaderboard widget |
 | [Live Tournament Dashboard (Grafana)](Grafana-Dashboard) | Grafana live scoreboard backed by SQL Server — `docker compose` setup, auto-provisioned MSSQL data source & dashboard, the 4 tournament panels |
 | [API Metrics & Observability (Prometheus)](Prometheus-Metrics) | `ScrambleCoin.Api` `/metrics` endpoint (`prometheus-net`), default HTTP metrics + `scramblecoin_moves_total` counter, Prometheus container, the Grafana "API Health" dashboard, Production guard & dual scrape targets |
+| [Log Aggregation (Loki + Promtail)](Log-Aggregation-Loki-Promtail) | Loki (port 3100) + Promtail scraping Serilog JSON file logs into Grafana; the "ScrambleCoin — Logs" dashboard, LogQL cheat-sheet, mixed host/container log access (`api-logs` volume + Web bind-mount) |
 | [Release and Deploy](Release-and-Deploy) | CI/CD pipeline, semver, changelog |
 
 ---

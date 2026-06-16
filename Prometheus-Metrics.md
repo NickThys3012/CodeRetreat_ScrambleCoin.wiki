@@ -236,5 +236,6 @@ dashboard can't be merged.
 ## Related pages
 
 - [Live Tournament Dashboard (Grafana)](Grafana-Dashboard) — the #79 Grafana stack this builds on
+- [Log Aggregation (Loki + Promtail)](Log-Aggregation-Loki-Promtail) — the #81 **logs** half of the observability stack (Prometheus is for metrics, Loki is for logs)
 - [Bot API](Bot-API) — the API whose requests and moves these metrics measure
 - [Release and Deploy](Release-and-Deploy) — CI/CD pipeline
