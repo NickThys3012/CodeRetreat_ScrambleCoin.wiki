@@ -2,6 +2,8 @@
 
 > **Last updated:** issue #18 — Auto-generate release notes + /changelog page
 
+> **Looking for the full-stack event deploy?** This page covers the **Azure App Service** path (Web + API only, on push-to-`main`). To deploy the *entire* stack — Web, API, Grafana, Loki, and Prometheus — to **Azure Container Apps** (a separate, manual `workflow_dispatch` deploy that targets the same Azure SQL), see [Deploy to Azure Container Apps (ACA)](Deploy-to-Azure-Container-Apps).
+
 ## Overview
 
 Every merge to `main` triggers a single GitHub Actions workflow (`release-and-deploy.yml`) that automatically versions the release, runs all tests, updates the in-app changelog, deploys to Azure App Service, and commits the updated changelog back to `main`. No manual steps are required after merging a pull request.
@@ -134,5 +136,6 @@ No further action is needed. The workflow tags, releases, tests, deploys, and co
 
 ## Related Pages
 
+- [Deploy to Azure Container Apps (ACA)](Deploy-to-Azure-Container-Apps)
 - [Architecture](Architecture)
 - [Home](Home)
